@@ -1,0 +1,90 @@
+import express, { type ErrorRequestHandler } from 'express'
+import { Prisma, type PrismaClient } from '@prisma/client'
+import { z } from 'zod'
+import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify } from './auth.js'
+import { catalogue, filters } from './catalogue.js'
+
+export function createApp(db: PrismaClient) {
+  const app = express()
+  app.disable('x-powered-by')
+  app.use(express.json({ limit: '16kb' }))
+
+  async function resolveCity(input: string) {
+    const row = await db.restaurant.findFirst({
+      where: { city: { equals: input, mode: 'insensitive' } }, select: { city: true }
+    })
+    return row?.city
+  }
+
+  app.post('/api/eval/token', async (req, res) => {
+    const data = profile.parse(req.body)
+    const city = await resolveCity(data.city)
+    if (!city) return res.status(400).json({ error: 'Unsupported city' })
+    res.json(await issue(db, { create: { ...data, city } }))
+  })
+
+  app.post('/api/signup', async (req, res) => {
+    const { email, password, profile: data } = credentials.extend({ profile: deliveryProfile }).parse(req.body)
+    const city = await resolveCity(data.city)
+    if (!city) return res.status(400).json({ error: 'Unsupported city' })
+    const passwordHash = await encode(password)
+    res.status(201).json(await issue(db, { create: { ...data, city, email, passwordHash } }))
+  })
+
+  app.post('/api/login', async (req, res) => {
+    const { email, password } = credentials.parse(req.body)
+    const user = await db.user.findUnique({ where: { email } })
+    if (!user?.passwordHash || !await verify(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid credentials' })
+    }
+    res.json(await issue(db, { connect: { id: user.id } }))
+  })
+
+  app.use('/api', async (req, res, next) => {
+    const user = await authenticate(db, req.headers.authorization)
+    if (!user) return res.status(401).json({ error: 'Invalid or expired token' })
+    res.locals.user = user
+    next()
+  })
+
+  app.get('/api/profile', (_req, res) => {
+    const { passwordHash, ...user } = res.locals.user
+    res.json(user)
+  })
+
+  app.put('/api/profile', async (req, res) => {
+    const data = deliveryProfile.parse(req.body)
+    const city = await resolveCity(data.city)
+    if (!city) return res.status(400).json({ error: 'Unsupported city' })
+    await db.user.update({
+      where: { id: res.locals.user.id },
+      data: { ...data, city, lat: data.lat ?? null, lng: data.lng ?? null }
+    })
+    res.sendStatus(204)
+  })
+
+  app.get('/api/restaurants', async (req, res) => {
+    const rows = await catalogue(db, res.locals.user, filters.parse(req.query))
+    res.json(rows.map(({ items, ...r }) => ({
+      ...r, fromPrice: Math.min(...items.map(d => d.price)), minEta: Math.min(...items.map(d => d.eta))
+    })))
+  })
+
+  app.get('/api/restaurants/:id/menu', async (req, res) => {
+    const [menu] = await catalogue(db, res.locals.user, filters.parse(req.query), req.params.id)
+    if (!menu) return res.status(404).json({ error: 'Restaurant unavailable' })
+    res.json(menu)
+  })
+
+  const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues })
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      return res.status(409).json({ error: 'Email already registered' })
+    }
+    if (err.status === 400 || err.status === 413) return res.status(err.status).json({ error: 'Invalid body' })
+    console.error(err.name, err.code)
+    res.status(500).json({ error: 'Internal error' })
+  }
+  app.use(handleError)
+  return app
+}

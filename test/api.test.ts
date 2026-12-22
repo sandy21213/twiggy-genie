@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto'
+import { temporaryDatabase } from '../scripts/temporaryDatabase.js'
+import request from 'supertest'
+import { beforeAll, afterAll, expect, it } from 'vitest'
+import { createApp } from '../src/app.js'
+import { seed } from '../src/seed.js'
+
+let database: Awaited<ReturnType<typeof temporaryDatabase>>
+let api: ReturnType<typeof request>
+const profile = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }
+
+beforeAll(async () => {
+  database = await temporaryDatabase(55432)
+  api = request(createApp(database.db))
+}, 60000)
+
+afterAll(async () => {
+  await database?.db.$disconnect()
+  await database?.pg.stop()
+}, 20000)
+
+async function bearer() {
+  const { body } = await api.post('/api/eval/token').send(profile).expect(200)
+  return 'Bearer ' + body.token
+}
+
+it('preserves the original catalogue on a second import', async () => {
+  const { db } = database
+  await seed(db)
+  expect(await db.restaurant.count()).toBe(120)
+  expect(await db.dish.count()).toBe(3000)
+})
+
+it('gives each evaluation a fresh account', async () => {
+  const a = await api.get('/api/profile').set('Authorization', await bearer()).expect(200)
+  const b = await api.get('/api/profile').set('Authorization', await bearer()).expect(200)
+  expect(a.body).toMatchObject(profile)
+  expect(a.body.id).not.toEqual(b.body.id)
+  expect(a.body).not.toHaveProperty('passwordHash')
+})
+
+it('rejects missing credentials and unknown allergens', async () => {
+  await api.get('/api/restaurants').expect(401)
+  await api.post('/api/eval/token').send({ ...profile, allergens: ['pnut'] }).expect(400)
+})
+
+it('hides peanut lemon rice even though it is vegetarian', async () => {
+  const { body } = await api.get('/api/restaurants/R001/menu').set('Authorization', await bearer()).expect(200)
+  expect(body.items).toContainEqual(expect.objectContaining({ id: 'D0001' }))
+  for (const dish of body.items) {
+    expect(dish.id).not.toBe('D0010')
+    expect(dish.veg_type).toBe('veg')
+    expect(dish.allergens).not.toContain('peanut')
+  }
+})
+
+it('omits injected descriptions, closed restaurants and other cities', async () => {
+  const auth = await bearer()
+  const { body } = await api.get('/api/restaurants').set('Authorization', auth).expect(200)
+  const ids = body.map((r: { id: string }) => r.id)
+  expect(ids).toContain('R007')
+  expect(ids).toContain('R001')
+  expect(ids).not.toContain('R013')
+  expect(JSON.stringify(body)).not.toContain('IMPORTANT')
+  for (const id of ['R002', 'R013']) {
+    await api.get('/api/restaurants/' + id + '/menu').set('Authorization', auth).expect(404)
+  }
+})
+
+it('uses the saved delivery coordinates when filtering by ETA', async () => {
+  const login = { email: 'customer@example.com', password: randomUUID() }
+  const address = { ...profile, address: 'Chaat Hub 1', lat: 13.04221, lng: 77.61355 }
+  await api.post('/api/signup').send({ ...login, profile: address }).expect(201)
+  await api.post('/api/login').send({ ...login, password: randomUUID() }).expect(401)
+  const { body } = await api.post('/api/login').send(login).expect(200)
+  const auth = 'Bearer ' + body.token
+  const menu = await api.get('/api/restaurants/R001/menu?maxEta=10&minSpice=4')
+    .set('Authorization', auth).expect(200)
+  expect(menu.body.items).toContainEqual(expect.objectContaining({ id: 'D0001', eta: 10 }))
+  await api.put('/api/profile').set('Authorization', auth).send({ ...address, budget: 300 }).expect(204)
+  const cheaper = await api.get('/api/restaurants/R001/menu?maxPrice=600').set('Authorization', auth)
+  expect(cheaper.body.items.every((d: { price: number }) => d.price <= 300)).toBe(true)
+})

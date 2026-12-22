@@ -1,0 +1,29 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:deploy": "prisma migrate deploy",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "demo": "tsx scripts/demo.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0",
+    "express": "^5.1.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5",
+    "@types/node": "^24",
+    "@types/supertest": "^6",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "prisma": "6.19.0",
+    "supertest": "^7",
+    "tsx": "^4",
+    "typescript": "^5.9",
+    "vitest": "^4"
+  }
+}
