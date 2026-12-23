@@ -27,6 +27,7 @@ model User {
   allergens    String[]
   budget       Int
   sessions     Session[]
+  cart         Cart?
 }
 
 model Session {
@@ -51,6 +52,7 @@ model Restaurant {
   is_open     Boolean
   price_band  Int
   dishes      Dish[]
+  carts       Cart[]
 
   @@index([city, is_open])
 }
@@ -67,6 +69,30 @@ model Dish {
   price         Int
   prep_minutes  Int
   rating        Float
+  CartItem      CartItem[]
 
   @@index([restaurant_id])
+}
+
+model Cart {
+  id           String      @id @default(uuid())
+  userId       String      @unique
+  restaurantId String?
+  version      Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  user         User        @relation(fields: [userId], references: [id])
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
+  items        CartItem[]
+}
+
+model CartItem {
+  id       String @id @default(uuid())
+  cartId   String
+  dishId   String
+  quantity Int    @default(1)
+  cart     Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  dish     Dish   @relation(fields: [dishId], references: [id])
+
+  @@unique([cartId, dishId])
 }

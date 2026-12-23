@@ -1,6 +1,5 @@
 # twiggy-genie
 Twiggy Genie: AI food ordering over MCP and Genie web agent.
-
 The first milestone covers accounts, evaluation tokens and browsing menus.
 Cart, checkout, MCP, chat and the agent evaluations are still pending.
 
@@ -54,6 +53,7 @@ These tests do not measure agent task success.
 ## AI usage log
 
 - 23 Dec 2026 - Codex implemented the Prisma schema, catalogue import,
-  account and search routes, local demo and integration tests. It checked
+  and local demo and integration tests. It checked
   the supplied dataset for allergy and prompt injection cases, debugged
   npm installation and Prisma generation, ran the checks and wrote these notes.
+
