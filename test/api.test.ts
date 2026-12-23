@@ -81,3 +81,11 @@ it('uses the saved delivery coordinates when filtering by ETA', async () => {
   const cheaper = await api.get('/api/restaurants/R001/menu?maxPrice=600').set('Authorization', auth)
   expect(cheaper.body.items.every((d: { price: number }) => d.price <= 300)).toBe(true)
 })
+it('reject a token after logout',async()=>{
+  const auth = await bearer()
+  await api.get('/api/profile')
+    .set('Authorization',auth)
+    .expect(200)
+  await api.post('/api/logout').set('Authorization', auth).expect(204)
+  await api.get('/api/profile').set('Authorization', auth).expect(401)
+})

@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express'
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { z } from 'zod'
-import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify } from './auth.js'
+import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
 
 export function createApp(db: PrismaClient) {
@@ -45,6 +45,12 @@ export function createApp(db: PrismaClient) {
     if (!user) return res.status(401).json({ error: 'Invalid or expired token' })
     res.locals.user = user
     next()
+  })
+
+  app.post('/api/logout',async(req,res)=>{
+    await revokeSession(db,req.headers.authorization)
+
+    res.sendStatus(204)
   })
 
   app.get('/api/profile', (_req, res) => {

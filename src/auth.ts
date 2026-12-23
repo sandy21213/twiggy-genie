@@ -54,3 +54,12 @@ export async function authenticate(db: PrismaClient, header?: string) {
   })
   return session && session.expiresAt > new Date() ? session.user : null
 }
+
+export async function revokeSession(db:PrismaClient,header?:string){
+  const token  = header?.match(/^Bearer ([\w-]+)$/i)?.[1]
+  if (!token)return null
+  const session  = await db.session.deleteMany({
+    where:{tokenHash:hash(token)}
+  })
+  return session.count > 0 ? true : false
+}
