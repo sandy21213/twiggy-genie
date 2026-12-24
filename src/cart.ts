@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient, type User } from "@prisma/client";
 import { z } from 'zod'
 import { compatible } from "./catalogue.js";
+import { totalmem, version } from "os";
 
 
 export const addItemSchema = z.object({
@@ -121,16 +122,6 @@ export async function addToCart(
             }
         })
 
-
-
-
-
-
-
-
-
-
-
         await tx.cartItem.upsert({
             where: {
                 cartId_dishId: {
@@ -178,6 +169,72 @@ export async function addToCart(
 
 }
 
+export async function viewCart(
+    db:PrismaClient,
+    user:User
+){
+    const cart = await db.cart.findUnique({
+        where:{
+            userId:user.id
+        },
+        include:{
+            restaurant:{
+                select:{
+                    id:true,
+                    name:true
+                }
+            },
+            items:{
+                include:{
+                    dish:true
+                },
+                orderBy:{
+                    dishId:'asc'
+                }
+            }
+        }
+    })
+
+    if(!cart || cart.items.length ===0){
+        return{
+            restaurantId: null,
+            restaurantName:null,
+            items:[],
+            totalItems:0,
+            total:0,
+            remainingBudget:user.budget,
+            version:cart?.version ?? 0
+
+        }
+    }
+
+    const items = cart.items.map(item=>{
+        return {
+            dishId:item.dishId,
+            name: item.dish.name,
+            price:item.dish.price,
+            quantity:item.quantity,
+            subtotal:item.dish.price*item.quantity
+        }
+    })
+
+    const total = items.reduce(
+        (sum,item)=>sum+item.subtotal,0
+    )
+    const totalItems = items.reduce(
+        (sum,item)=>sum+item.quantity,0
+    )
+
+    return{
+        restaurantId:cart.restaurantId,
+        restaurantName:cart.restaurant?.name??null,
+        items,
+        totalItems,
+        total,
+        remainingBudget:user.budget-total,
+        version:cart.version
+    }
+}
 
 
 

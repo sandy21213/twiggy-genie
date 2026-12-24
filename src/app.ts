@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
-import { addItemSchema,addToCart } from './cart.js'
+import { addItemSchema,addToCart, viewCart } from './cart.js'
 import { error } from 'console'
 
 export function createApp(db: PrismaClient) {
@@ -64,6 +64,13 @@ export function createApp(db: PrismaClient) {
       })
     }
     res.status(200).json(result)
+  })
+  app.get('/api/cart',async(_req,res)=>{
+    const cart = await viewCart(
+      db,
+      res.locals.user
+    )
+    res.status(200).json(cart)
   })
 
   app.post('/api/logout',async(req,res)=>{

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { temporaryDatabase } from '../scripts/temporaryDatabase.js'
 import request from 'supertest'
-import { beforeAll, afterAll, expect, it } from 'vitest'
+import { beforeAll, afterAll, expect, it, expectTypeOf } from 'vitest'
 import { createApp } from '../src/app.js'
 import { seed } from '../src/seed.js'
 
@@ -125,4 +125,60 @@ it('rejects cart additions without authentication',async()=>{
       dishId:'D0009',
       quantity:1
     }).expect(401)
+})
+
+it('return an empty cart for new user',async()=>{
+  const auth = await bearer()
+  const response = await api.get('/api/cart')
+    .set('Authorization',auth)
+    .expect(200)
+    expect(response.body.items).toHaveLength(0)
+    expect(response.body.total).toBe(0)
+    expect(response.body.totalItems).toBe(0)
+    expect(response.body.remainingBudget).toBe(500)
+})
+it('returns the correct cart total and remaining budget', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
+
+  const response = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.items).toHaveLength(1)
+  expect(response.body.totalItems).toBe(2)
+  expect(response.body.total).toBe(456)
+  expect(response.body.remainingBudget).toBe(44)
+  expect(response.body.items[0].subtotal).toBe(456)
+})
+it('keeps carts separate for different users', async () => {
+  const userA = await bearer()
+  const userB = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', userA)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  const response = await api.get('/api/cart')
+    .set('Authorization', userB)
+    .expect(200)
+
+  expect(response.body.items).toHaveLength(0)
+  expect(response.body.total).toBe(0)
+})
+
+it('reject direct access to api/cart',async()=>{
+  await api.get('/api/cart')
+    .expect(401)
 })
