@@ -3,6 +3,8 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
+import { addItemSchema,addToCart } from './cart.js'
+import { error } from 'console'
 
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -39,12 +41,29 @@ export function createApp(db: PrismaClient) {
     }
     res.json(await issue(db, { connect: { id: user.id } }))
   })
+  
 
   app.use('/api', async (req, res, next) => {
     const user = await authenticate(db, req.headers.authorization)
     if (!user) return res.status(401).json({ error: 'Invalid or expired token' })
     res.locals.user = user
     next()
+  })
+  
+
+  app.post('/api/cart/items', async(req,res)=>{
+    const input = addItemSchema.parse(req.body)
+    const result = await addToCart(
+      db,
+      res.locals.user,
+      input
+    )
+    if (!result.ok){
+      return res.status(400).json({
+        error:result.error
+      })
+    }
+    res.status(200).json(result)
   })
 
   app.post('/api/logout',async(req,res)=>{
@@ -94,3 +113,4 @@ export function createApp(db: PrismaClient) {
   app.use(handleError)
   return app
 }
+

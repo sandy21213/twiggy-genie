@@ -89,3 +89,40 @@ it('reject a token after logout',async()=>{
   await api.post('/api/logout').set('Authorization', auth).expect(204)
   await api.get('/api/profile').set('Authorization', auth).expect(401)
 })
+
+it('adds a compatible dish to the cart', async()=>{
+  const auth = await bearer()
+  const response = await api.post('/api/cart/items').set('Authorization',auth)
+    .send({
+      dishId:"D0009",
+      quantity:2
+    }).expect(200)
+  expect(response.body.total).toBe(456)
+  expect(response.body.cart.items).toHaveLength(1)
+  expect(response.body.cart.items[0].quantity).toBe(2)
+})
+
+it('rejecet peanut lemon rice for an allergic user',async()=>{
+  const auth = await bearer()
+  await api.post('/api/cart/items').set('Authorization',auth)
+    .send({
+      dishId:'D0010',
+      quantity:1
+    }).expect(400)
+})
+it('reject for adding items over budget',async()=>{
+  const auth  = await bearer()
+  await api.post('/api/cart/items').set('Authorization',auth)
+    .send({
+      dishId:'D0009',
+      quantity:3,
+    }).expect(400)
+})
+
+it('rejects cart additions without authentication',async()=>{
+  await api.post('/api/cart/items')
+    .send({
+      dishId:'D0009',
+      quantity:1
+    }).expect(401)
+})
