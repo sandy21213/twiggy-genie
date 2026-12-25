@@ -170,71 +170,346 @@ export async function addToCart(
 }
 
 export async function viewCart(
-    db:PrismaClient,
-    user:User
-){
+    db: PrismaClient,
+    user: User
+) {
     const cart = await db.cart.findUnique({
-        where:{
-            userId:user.id
+        where: {
+            userId: user.id
         },
-        include:{
-            restaurant:{
-                select:{
-                    id:true,
-                    name:true
+        include: {
+            restaurant: {
+                select: {
+                    id: true,
+                    name: true
                 }
             },
-            items:{
-                include:{
-                    dish:true
+            items: {
+                include: {
+                    dish: true
                 },
-                orderBy:{
-                    dishId:'asc'
+                orderBy: {
+                    dishId: 'asc'
                 }
             }
         }
     })
 
-    if(!cart || cart.items.length ===0){
-        return{
+    if (!cart || cart.items.length === 0) {
+        return {
             restaurantId: null,
-            restaurantName:null,
-            items:[],
-            totalItems:0,
-            total:0,
-            remainingBudget:user.budget,
-            version:cart?.version ?? 0
+            restaurantName: null,
+            items: [],
+            totalItems: 0,
+            total: 0,
+            remainingBudget: user.budget,
+            version: cart?.version ?? 0
 
         }
     }
 
-    const items = cart.items.map(item=>{
+    const items = cart.items.map(item => {
         return {
-            dishId:item.dishId,
+            dishId: item.dishId,
             name: item.dish.name,
-            price:item.dish.price,
-            quantity:item.quantity,
-            subtotal:item.dish.price*item.quantity
+            price: item.dish.price,
+            quantity: item.quantity,
+            subtotal: item.dish.price * item.quantity
         }
     })
 
     const total = items.reduce(
-        (sum,item)=>sum+item.subtotal,0
+        (sum, item) => sum + item.subtotal, 0
     )
     const totalItems = items.reduce(
-        (sum,item)=>sum+item.quantity,0
+        (sum, item) => sum + item.quantity, 0
     )
 
-    return{
-        restaurantId:cart.restaurantId,
-        restaurantName:cart.restaurant?.name??null,
+    return {
+        restaurantId: cart.restaurantId,
+        restaurantName: cart.restaurant?.name ?? null,
         items,
         totalItems,
         total,
-        remainingBudget:user.budget-total,
-        version:cart.version
+        remainingBudget: user.budget - total,
+        version: cart.version
     }
 }
+export const updateQuantitySchema = z.object({
+    quantity: z.number().int().positive().max(50)
+}).strict()
+export async function updateQuantity(
+    db: PrismaClient,
+    user: User,
+    dishId: string,
+    quantity: number
+) {
+    return db.$transaction(async (tx) => {
+        const cart = await tx.cart.findUnique({
+            where: {
+                userId: user.id
+            },
+            include: {
+                items: {
+                    include: {
+                        dish: {
+                            include: {
+                                restaurant: true
+                            }
+                        }
+                    }
+                }
+            }
+        })
+
+        if (!cart || cart.items.length === 0) {
+            return {
+                ok: false,
+                error: 'Cart is empty'
+            } as const
+        }
+
+        const existingItem = cart.items.find(
+            item => item.dishId === dishId
+        )
+
+        if (!existingItem) {
+            return {
+                ok: false,
+                error: 'Dish is not in your cart'
+            } as const
+        }
+
+        if (!existingItem.dish.restaurant.is_open) {
+            return {
+                ok: false,
+                error: 'Restaurant is closed'
+            } as const
+        }
+        if (existingItem.dish.restaurant.city !== user.city) {
+            return {
+                ok: false,
+                error: 'Restaurant is outside your delivery city'
+            } as const
+        }
+        if (!compatible(user, existingItem.dish)) {
+            return {
+                ok: false,
+                error: 'Dish conflicts with your diet or allergens'
+            } as const
+        }
+
+        let currentTotal = 0
+        for (const item of cart.items) {
+            currentTotal += item.dish.price * item.quantity
+        }
+
+        const oldSubTotal = existingItem.dish.price * existingItem.quantity
+        const newSubTotal = existingItem.dish.price * quantity
+        const newTotal = currentTotal - oldSubTotal + newSubTotal
+
+        if (newTotal > user.budget) {
+            return {
+                ok: false,
+                error: 'Updated quantity exceeds your budget'
+            } as const
+        }
+
+        await tx.cartItem.update({
+            where: {
+                cartId_dishId: {
+                    cartId: cart.id,
+                    dishId
+                }
+            },
+            data: {
+                quantity
+            }
+        })
+
+        await tx.cart.update({
+            where: {
+                id: cart.id
+            },
+            data: {
+                version: {
+                    increment: 1
+                }
+            }
+        })
+
+        const updatedCart = await tx.cart.findUniqueOrThrow({
+            where: {
+                id: cart.id
+            },
+            include: {
+                items: {
+                    include: {
+                        dish: true
+                    }
+                }
+            }
+        })
+
+        return {
+            ok: true,
+            cart: updatedCart,
+            total: newTotal
+        } as const
+    }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+    })
+}
+
+export async function removeCartItem(
+    db: PrismaClient,
+    user: User,
+    dishId: string
+) {
+    return db.$transaction(async (tx) => {
+        const cart = await tx.cart.findUnique({
+            where: {
+                userId: user.id
+            },
+            include: {
+                items: {
+                    include: {
+                        dish: {
+                            include: {
+                                restaurant: true
+                            }
+                        }
+                    }
+                }
+
+            }
+        })
+
+        if (!cart || cart.items.length === 0) {
+            return {
+                ok: false,
+                error: "Cart is empty"
+            } as const
+        }
+        const existingItem = cart.items.find(
+            item => item.dishId === dishId
+        )
+
+        if (!existingItem) {
+            return {
+                ok: false,
+                error: 'Dish is not in your cart'
+            } as const
+        }
+        await tx.cartItem.delete({
+            where: {
+                cartId_dishId: {
+                    cartId: cart.id,
+                    dishId
+                }
+            }
+        })
+
+        const remainingItems = await tx.cartItem.count({
+            where: {
+                cartId: cart.id
+            }
+        })
+
+        const updatedCart = await tx.cart.update({
+            where: {
+                id: cart.id
+            },
+            data: {
+                restaurantId: remainingItems == 0 ? null : cart.restaurantId,
+                version: {
+                    increment: 1
+                }
+            },
+            include: {
+                items: {
+                    include: {
+                        dish: true
+                    }
+                }
+            }
+        })
+        const total = updatedCart.items.reduce(
+            (sum, item) => sum + item.dish.price * item.quantity, 0
+        )
+        return {
+            ok: true,
+            cart: updatedCart,
+            total
+        } as const
+    }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+    })
+
+}
+
+export async function clearCart(
+    db: PrismaClient,
+    user: User
+) {
+    return db.$transaction(async (tx) => {
+        const cart = await tx.cart.findUnique({
+            where: {
+                userId: user.id
+            }
+        })
+        if (!cart) {
+            return {
+                ok: true,
+                cart: null,
+                total: 0
+            } as const
+        }
+
+        await tx.cartItem.deleteMany({
+            where: {
+                cartId: cart.id
+            }
+        })
+        const updatedCart = await tx.cart.update({
+            where: {
+                id: cart.id
+            },
+            data: {
+                restaurantId: null,
+                version: {
+                    increment: 1
+                }
+            },
+            include: {
+                items: {
+                    include: {
+                        dish: true
+                    }
+                }
+            }
+        })
+        return {
+            ok: true,
+            cart: updatedCart,
+            total: 0
+        } as const
+
+
+    }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+    })
+}
+
+
+
+
+
+
+
+
+
+
 
 
 

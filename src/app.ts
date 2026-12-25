@@ -3,8 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
-import { addItemSchema,addToCart, viewCart } from './cart.js'
-import { error } from 'console'
+import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
 
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -65,12 +64,49 @@ export function createApp(db: PrismaClient) {
     }
     res.status(200).json(result)
   })
+  app.patch('/api/cart/items/:dishId',async(req,res)=>{
+    const input = updateQuantitySchema.parse(req.body)
+    const result = await updateQuantity(
+      db,
+      res.locals.user,
+      req.params.dishId,
+      input.quantity
+    )
+    if(!result.ok){
+      return res.status(400).json({
+        error:result.error
+      })
+    }
+    res.status(200).json(result)
+  })
+  app.delete('/api/cart/items/:dishId',async(req,res)=>{
+    const result = await removeCartItem(
+      db,
+      res.locals.user,
+      req.params.dishId
+    )
+    if(!result.ok){
+      return res.status(400).json({
+        error:result.error
+      })
+    }
+    res.status(200).json(result)
+  })
+  
   app.get('/api/cart',async(_req,res)=>{
     const cart = await viewCart(
       db,
       res.locals.user
     )
     res.status(200).json(cart)
+  })
+  app.delete('/api/cart', async (_req, res) => {
+    const result = await clearCart(
+      db,
+      res.locals.user
+    )
+  
+    res.status(200).json(result)
   })
 
   app.post('/api/logout',async(req,res)=>{

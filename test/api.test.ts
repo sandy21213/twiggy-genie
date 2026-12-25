@@ -10,7 +10,7 @@ let api: ReturnType<typeof request>
 const profile = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }
 
 beforeAll(async () => {
-  database = await temporaryDatabase(55432)
+  database = await temporaryDatabase(55433)
   api = request(createApp(database.db))
 }, 60000)
 
@@ -181,4 +181,249 @@ it('keeps carts separate for different users', async () => {
 it('reject direct access to api/cart',async()=>{
   await api.get('/api/cart')
     .expect(401)
+})
+
+it('changes quantity from one to two', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  const response = await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: 2
+    })
+    .expect(200)
+
+  expect(response.body.total).toBe(456)
+  expect(response.body.cart.items).toHaveLength(1)
+  expect(response.body.cart.items[0].quantity).toBe(2)
+})
+
+it('changes quantity from two to one', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
+
+  const response = await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: 1
+    })
+    .expect(200)
+
+  expect(response.body.total).toBe(228)
+  expect(response.body.cart.items).toHaveLength(1)
+  expect(response.body.cart.items[0].quantity).toBe(1)
+})
+
+it('rejects zero quantity', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: 0
+    })
+    .expect(400)
+})
+
+it('rejects negative quantity', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: -1
+    })
+    .expect(400)
+})
+
+it('rejects quantities exceeding the budget', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  const response = await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: 3
+    })
+    .expect(400)
+
+  expect(response.body.error).toMatch(/budget/i)
+})
+
+it('rejects attempts to modify another user\'s cart', async () => {
+  const userA = await bearer()
+  const userB = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', userA)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  await api.patch('/api/cart/items/D0009')
+    .set('Authorization', userB)
+    .send({
+      quantity: 2
+    })
+    .expect(400)
+
+  const userACart = await api.get('/api/cart')
+    .set('Authorization', userA)
+    .expect(200)
+
+  expect(userACart.body.items[0].quantity).toBe(1)
+  expect(userACart.body.total).toBe(228)
+})
+
+it('leaves the existing cart unchanged when an update is rejected', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  const before = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({
+      quantity: 3
+    })
+    .expect(400)
+
+  const after = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(after.body.total).toBe(before.body.total)
+  expect(after.body.version).toBe(before.body.version)
+  expect(after.body.items[0].quantity).toBe(1)
+})
+
+it('removes an item from the cart and resets restaurant when empty', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
+
+  const before = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  const response = await api.delete('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.total).toBe(0)
+  expect(response.body.cart.items).toHaveLength(0)
+  expect(response.body.cart.restaurantId).toBeNull()
+  expect(response.body.cart.version).toBe(before.body.version + 1)
+})
+
+it('rejects removing a dish that is not in the cart', async () => {
+  const auth = await bearer()
+
+  await api.delete('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .expect(400)
+})
+
+it('prevents one user from removing items from another user\'s cart', async () => {
+  const userA = await bearer()
+  const userB = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', userA)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  await api.delete('/api/cart/items/D0009')
+    .set('Authorization', userB)
+    .expect(400)
+
+  const userACart = await api.get('/api/cart')
+    .set('Authorization', userA)
+    .expect(200)
+
+  expect(userACart.body.items).toHaveLength(1)
+  expect(userACart.body.total).toBe(228)
+})
+
+it('clears the entire cart and bumps cart version', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
+
+  const before = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  const response = await api.delete('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.total).toBe(0)
+  expect(response.body.cart.items).toHaveLength(0)
+  expect(response.body.cart.restaurantId).toBeNull()
+  expect(response.body.cart.version).toBe(before.body.version + 1)
 })
