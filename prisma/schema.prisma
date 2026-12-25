@@ -15,19 +15,30 @@ enum Diet {
   nonveg
 }
 
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
 model User {
-  id           String    @id @default(uuid())
-  email        String?   @unique
-  passwordHash String?
-  city         String
-  address      String?
-  lat          Float?
-  lng          Float?
-  diet         Diet
-  allergens    String[]
-  budget       Int
-  sessions     Session[]
-  cart         Cart?
+  id            String              @id @default(uuid())
+  email         String?             @unique
+  passwordHash  String?
+  city          String
+  address       String?
+  lat           Float?
+  lng           Float?
+  diet          Diet
+  allergens     String[]
+  budget        Int
+  sessions      Session[]
+  cart          Cart?
+  orders        Order[]
+  confirmations OrderConfirmation[]
 }
 
 model Session {
@@ -53,14 +64,15 @@ model Restaurant {
   price_band  Int
   dishes      Dish[]
   carts       Cart[]
+  orders      Order[]
 
   @@index([city, is_open])
 }
 
 model Dish {
-  id            String     @id
+  id            String      @id
   restaurant_id String
-  restaurant    Restaurant @relation(fields: [restaurant_id], references: [id])
+  restaurant    Restaurant  @relation(fields: [restaurant_id], references: [id])
   name          String
   veg_type      String
   jain_friendly Boolean
@@ -70,20 +82,22 @@ model Dish {
   prep_minutes  Int
   rating        Float
   CartItem      CartItem[]
+  orderItems    OrderItem[]
 
   @@index([restaurant_id])
 }
 
 model Cart {
-  id           String      @id @default(uuid())
-  userId       String      @unique
-  restaurantId String?
-  version      Int         @default(0)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  user         User        @relation(fields: [userId], references: [id])
-  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
-  items        CartItem[]
+  id            String              @id @default(uuid())
+  userId        String              @unique
+  restaurantId  String?
+  version       Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  user          User                @relation(fields: [userId], references: [id])
+  restaurant    Restaurant?         @relation(fields: [restaurantId], references: [id])
+  items         CartItem[]
+  confirmations OrderConfirmation[]
 }
 
 model CartItem {
@@ -95,4 +109,53 @@ model CartItem {
   dish     Dish   @relation(fields: [dishId], references: [id])
 
   @@unique([cartId, dishId])
+}
+
+model Order {
+  id           String      @id @default(uuid())
+  userId       String
+  restaurantId String
+  status       OrderStatus @default(PLACED)
+  total        Int
+  address      String
+  city         String
+  placedAt     DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  user         User        @relation(fields: [userId], references: [id])
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
+  items        OrderItem[]
+
+  @@index([userId, placedAt])
+  @@index([status, placedAt])
+}
+
+model OrderItem {
+  id        String @id @default(uuid())
+  orderId   String
+  dishId    String
+  dishName  String
+  unitPrice Int
+  quantity  Int
+  order     Order  @relation(fields: [orderId], references: [id])
+  dish      Dish   @relation(fields: [dishId], references: [id])
+
+  @@unique([orderId, dishId])
+}
+
+model OrderConfirmation {
+  id                        String    @id @default(uuid())
+  userId                    String
+  cartId                    String
+  cartVersion               Int
+  total                     Int
+  snapshot                  Json
+  requiresExtraConfirmation Boolean   @default(false)
+  extraConfirmedAt          DateTime?
+  createdAt                 DateTime  @default(now())
+  expiresAt                 DateTime
+  consumedAt                DateTime?
+  user                      User      @relation(fields: [userId], references: [id])
+  cart                      Cart      @relation(fields: [cartId], references: [id])
+
+  @@index([userId, expiresAt])
 }
