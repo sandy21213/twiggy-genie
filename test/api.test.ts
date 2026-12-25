@@ -427,3 +427,43 @@ it('clears the entire cart and bumps cart version', async () => {
   expect(response.body.cart.restaurantId).toBeNull()
   expect(response.body.cart.version).toBe(before.body.version + 1)
 })
+
+
+it('prevent concurrent additions from exceeding the budget',async ()=>{
+  const auth  = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization',auth)
+    .send({
+      dishId:'D0009',
+      quantity:1
+    }).expect(200)
+  
+  const[first,second]=await Promise.all([
+    api.post('/api/cart/items')
+      .set('Authorization',auth)
+      .send({
+        dishId:'D0009',
+        quantity:1
+      }),
+    api.post('/api/cart/items')
+      .set('Authorization', auth)
+      .send({
+        dishId: 'D0009',
+        quantity: 1
+      })
+  ])
+  const statuses = [
+    first.status,
+    second.status
+  ].sort()
+
+  expect(statuses).toEqual([200, 400])
+
+  const cart = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(cart.body.total).toBe(456)
+  expect(cart.body.totalItems).toBe(2)
+})

@@ -1,8 +1,7 @@
-import { Prisma, type PrismaClient, type User } from "@prisma/client";
+import {type PrismaClient, type User } from "@prisma/client";
 import { z } from 'zod'
 import { compatible } from "./catalogue.js";
-import { totalmem, version } from "os";
-
+import { runTransaction } from './transaction.js'
 
 export const addItemSchema = z.object({
     dishId: z.string().min(1),
@@ -18,7 +17,7 @@ export async function addToCart(
     user: User,
     input: AddToCartInput
 ) {
-    return db.$transaction(async (tx) => {
+    return runTransaction(db, async tx => {
 
         //find the requeste dish
         const dish = await tx.dish.findUnique({
@@ -157,16 +156,7 @@ export async function addToCart(
             cart: updatedCart,
             total: newtotal
         } as const
-
-    }, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
-
     })
-
-
-
-
-
 }
 
 export async function viewCart(
@@ -244,7 +234,7 @@ export async function updateQuantity(
     dishId: string,
     quantity: number
 ) {
-    return db.$transaction(async (tx) => {
+    return runTransaction(db, async tx => {
         const cart = await tx.cart.findUnique({
             where: {
                 userId: user.id
@@ -356,8 +346,6 @@ export async function updateQuantity(
             cart: updatedCart,
             total: newTotal
         } as const
-    }, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
     })
 }
 
@@ -366,7 +354,7 @@ export async function removeCartItem(
     user: User,
     dishId: string
 ) {
-    return db.$transaction(async (tx) => {
+    return runTransaction(db, async tx => {
         const cart = await tx.cart.findUnique({
             where: {
                 userId: user.id
@@ -442,8 +430,6 @@ export async function removeCartItem(
             cart: updatedCart,
             total
         } as const
-    }, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
     })
 
 }
@@ -452,7 +438,7 @@ export async function clearCart(
     db: PrismaClient,
     user: User
 ) {
-    return db.$transaction(async (tx) => {
+    return runTransaction(db, async tx => {
         const cart = await tx.cart.findUnique({
             where: {
                 userId: user.id
@@ -494,10 +480,6 @@ export async function clearCart(
             cart: updatedCart,
             total: 0
         } as const
-
-
-    }, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable
     })
 }
 
