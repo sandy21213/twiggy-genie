@@ -10,7 +10,8 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Catalogue | Restaurant search, menus, delivery estimates and dietary filters |
 | Cart | Add, view, change quantity, remove one dish and clear the cart |
 | Orders | Preview, single-use checkout confirmations, high-value approval, tracking, cancellation and simulated delivery |
-| MCP and Genie | The remote MCP server, web agent, deployment and end-to-end agent evaluations are pending. |
+| MCP | Authenticated Streamable HTTP at `/mcp` with `view_cart`. Seven tools remain. |
+| Genie | Web agent, deployment and end-to-end agent evaluations are pending. |
 
 ## Run locally
 
@@ -59,6 +60,20 @@ Invoke-RestMethod "$base/cart/items/D0009" -Method Patch -Headers $headers -Cont
 Invoke-RestMethod "$base/cart" -Headers $headers
 Invoke-RestMethod "$base/cart" -Method Delete -Headers $headers
 ```
+
+### Inspect the cart over MCP
+
+With the demo running, start `npx @modelcontextprotocol/inspector` in another
+terminal. Choose Streamable HTTP and use `http://127.0.0.1:3000/mcp`.
+In the PowerShell window where you created the evaluation user, run
+`Set-Clipboard "Bearer $($session.token)"`. Paste that value into a custom
+header named `Authorization` in Inspector and connect. Keep this token private.
+
+List tools and call `view_cart` with `{}`. Use the same evaluation token for
+REST and MCP. After adding two D0009 servings and before editing the quantity,
+the tool should return `total: 456` and `remainingBudget: 44`. After clearing
+the cart, expect an empty list and the full budget. Restarting the temporary
+demo discards its sessions, so create a new token after each restart.
 
 ### Persistent PostgreSQL
 
@@ -150,3 +165,8 @@ checkout test. Agent task success, latency and cost still need separate evaluati
   covered error-code detection, retry limits, timeouts and randomized delays.
   Codex reviewed the changes and reran the suite. The test checked both
   response codes and verified that only one order was stored.
+- 26 Dec 2026 - Codex helped troubleshoot Inspector bearer authentication
+  and diagnosed a typo in the `view_cart` output schema. The schema expected
+  `remaniningBudget` while the cart service returned `remainingBudget`.
+  After the fix, Codex verified HTTP 401 without a token, tool discovery and
+  both empty and populated carts using the official TypeScript MCP client.
