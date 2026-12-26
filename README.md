@@ -9,7 +9,7 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Accounts | Signup, login, logout, profiles and fresh evaluation users |
 | Catalogue | Restaurant search, menus, delivery estimates and dietary filters |
 | Cart | Add, view, change quantity, remove one dish and clear the cart |
-| Orders | Prisma models and migration for orders, line items and confirmations. Checkout and the status simulator are pending. |
+| Orders | Preview, single-use checkout confirmations, high-value approval, tracking, cancellation and simulated delivery |
 | MCP and Genie | The remote MCP server, web agent, deployment and end-to-end agent evaluations are pending. |
 
 ## Run locally
@@ -105,15 +105,35 @@ above to try the API without a shared test login.
 
 Each user has at most one cart, with one restaurant and up to 50 units per
 dish. Additions and quantity changes use catalogue prices and check the new
-total against the profile budget. Cart writes use serializable transactions.
-The [transaction helper](src/transaction.ts) retries Prisma conflict code
-`P2034` for up to three attempts in total.
+total against the profile budget. Cart writes and checkout use serializable
+transactions. The [transaction helper](src/transaction.ts) makes up to five
+attempts for Prisma codes `P2034` and `P2028`, with a randomized delay between
+attempts and 10-second limits for both acquisition and execution.
+
+### Checkout and delivery
+
+| Method | Path | Behaviour |
+| --- | --- | --- |
+| POST | `/api/orders/preview` | Recheck the cart and return a five-minute confirmation ID, items and total |
+| POST | `/api/orders/confirm-high-value` | Record additional approval for totals above ₹2,000 |
+| POST | `/api/orders` | Claim the confirmation, create the order and clear the cart in one transaction |
+| GET | `/api/orders/:orderId` | Read the current user's order and delivery status |
+| POST | `/api/orders/:orderId/cancel` | Cancel a placed or accepted order |
+
+Send `{"confirmationId":"<id from preview>"}` for approval and placement.
+If the cart or checkout details change, request a fresh preview. Evaluation
+users without a street address use their city as the simulated delivery address.
+
+The simulator advances orders from PLACED to ACCEPTED, PREPARING,
+OUT_FOR_DELIVERY and DELIVERED at 15, 30, 60 and 90 seconds after placement.
+Cancelled orders stay cancelled.
 
 ## Checks
 
 `npm run check` checks TypeScript. `npm test` runs the HTTP integration
 suite against a separate temporary PostgreSQL instance on port 55432.
-These tests do not measure agent task success.
+On 26 Dec 2026 all 48 integration tests passed, including the simultaneous
+checkout test. Agent task success, latency and cost still need separate evaluation.
 
 ## AI usage log
 
@@ -123,3 +143,10 @@ These tests do not measure agent task success.
 - 23–25 Dec 2026 - Codex reviewed the code, ran tests and helped diagnose middleware ordering,
   the cart ID used during deletion and the missing clear-cart route.
 - 25 Dec 2026 - Codex updated the README.
+- 25–26 Dec 2026 - Codex provided code examples and test guidance for
+  checkout, order tracking, cancellation and the delivery simulator.
+- 26 Dec 2026 - Gemini helped revise `src/transaction.ts` after the simultaneous
+  checkout test returned HTTP 201 and 500 instead of 201 and 400. Changes
+  covered error-code detection, retry limits, timeouts and randomized delays.
+  Codex reviewed the changes and reran the suite. The test checked both
+  response codes and verified that only one order was stored.
