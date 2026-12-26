@@ -4,6 +4,9 @@ import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
+import { previewOrder } from './orders.js'
+import { error } from 'console'
+
 
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -106,6 +109,18 @@ export function createApp(db: PrismaClient) {
       res.locals.user
     )
   
+    res.status(200).json(result)
+  })
+  app.post('/api/orders/preview',async(_req,res)=>{
+    const result = await previewOrder(
+      db,
+      res.locals.user
+    )
+    if(!result.ok){
+      return res.status(400).json({
+        error:result.error
+      })
+    }
     res.status(200).json(result)
   })
 

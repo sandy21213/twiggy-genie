@@ -467,3 +467,96 @@ it('prevent concurrent additions from exceeding the budget',async ()=>{
   expect(cart.body.total).toBe(456)
   expect(cart.body.totalItems).toBe(2)
 })
+it('rejects order preview for an empty cart', async () => {
+  const auth = await bearer()
+
+  const response = await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(400)
+
+  expect(response.body.error).toMatch(/empty/i)
+})
+it('creates a confirmation for a valid cart', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
+
+  const response = await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.ok).toBe(true)
+
+  expect(response.body.confirmationId)
+    .toEqual(expect.any(String))
+
+  expect(response.body.total).toBe(456)
+
+  expect(response.body.items).toHaveLength(1)
+
+  expect(response.body.requiresExtraConfirmation)
+    .toBe(false)
+
+  expect(new Date(response.body.expiresAt).getTime())
+    .toBeGreaterThan(Date.now())
+})
+
+it('keeps the cart unchanged after preview', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 1
+    })
+    .expect(200)
+
+  const before = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(200)
+
+  const after = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(after.body).toEqual(before.body)
+})
+
+it('requires extra confirmation above 2000 rupees', async () => {
+  const session = await api.post('/api/eval/token')
+    .send({
+      ...profile,
+      budget: 5000
+    })
+    .expect(200)
+
+  const auth = 'Bearer ' + session.body.token
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 9
+    })
+    .expect(200)
+
+  const response = await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.total).toBe(2052)
+
+  expect(response.body.requiresExtraConfirmation)
+    .toBe(true)
+})
