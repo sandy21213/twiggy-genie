@@ -21,11 +21,12 @@ export async function runGenie(
   try {
     const tools = await client.tools()
 
-    const allowedTools = {//for instance giving only 4 tools here
+    const allowedTools = {//for instance giving only 4 tools here//added 2 more now
       search_restaurants: tools.search_restaurants,
       get_menu: tools.get_menu,
       view_cart: tools.view_cart,
-      track_order: tools.track_order
+      add_to_cart:tools.add_to_cart,
+      track_order:tools.track_order
     }
 
     const result = await generateText({
