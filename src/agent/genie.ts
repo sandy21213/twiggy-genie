@@ -1,4 +1,4 @@
-import { generateText, stepCountIs } from 'ai'
+import { generateText, stepCountIs,type ModelMessage } from 'ai'
 import { google } from '@ai-sdk/google'
 
 import { createTwiggyClient } from './client.js'
@@ -6,7 +6,7 @@ import { GENIE_SYSTEM_PROMPT } from './prompt.js'
 
 export async function runGenie(
   authorization: string,
-  message: string
+  messages: ModelMessage[]
 ) {
   const modelId = process.env.GEMINI_MODEL
 
@@ -33,7 +33,7 @@ export async function runGenie(
 
       system: GENIE_SYSTEM_PROMPT,
 
-      prompt: message,
+      prompt: messages,
 
       tools: allowedTools,
 

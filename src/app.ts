@@ -7,10 +7,12 @@ import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart
 import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrder,cancelOrder } from './orders.js'
 import { registerMcpRoutes } from './mcp/transport.js'
 import { runGenie } from './agent/genie.js'
-
+import { getConversation,getHistory,saveMessage } from './agent/memory.js'
 
 const chatSchema = z.object({
-  message: z.string().trim().min(1).max(2000)
+  message: z.string().trim().min(1).max(2000),
+  conversationId: z.string().uuid().optional()
+
 }).strict()
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -56,6 +58,7 @@ export function createApp(db: PrismaClient) {
     res.locals.user = user
     next()
   })
+
   app.post('/api/chat', async (req, res) => {
     const input = chatSchema.parse(req.body)
   
@@ -67,15 +70,57 @@ export function createApp(db: PrismaClient) {
       })
     }
   
-    const result = await runGenie(
-      authorization,
+    const user = res.locals.user
+  
+    const conversation = await getConversation(
+      db,
+      user.id,
+      input.conversationId
+    )
+  
+    if (!conversation) {
+      return res.status(404).json({
+        error: 'Conversation not found'
+      })
+    }
+  
+    await saveMessage(
+      db,
+      conversation.id,
+      'USER',
       input.message
     )
   
-    res.status(200).json(result)
+    const history = await getHistory(
+      db,
+      conversation.id
+    )
+  
+    const result = await runGenie(
+      authorization,
+      history
+    )
+  
+    if (!result.message.trim()) {
+      return res.status(502).json({
+        error: 'Genie could not complete the request',
+        conversationId: conversation.id
+      })
+    }
+  
+    await saveMessage(
+      db,
+      conversation.id,
+      'ASSISTANT',
+      result.message
+    )
+  
+    res.json({
+      conversationId: conversation.id,
+      ...result
+    })
   })
   
-
   app.post('/api/cart/items', async(req,res)=>{
     const input = addItemSchema.parse(req.body)
     const result = await addToCart(
