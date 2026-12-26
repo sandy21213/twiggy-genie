@@ -8,11 +8,38 @@ import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrd
 import { registerMcpRoutes } from './mcp/transport.js'
 import { runGenie } from './agent/genie.js'
 import { getConversation,getHistory,saveMessage } from './agent/memory.js'
+import { checkoutActions,startCheckout,confirmCheckout,declineCheckout,CheckoutError } from './agent/checkout.js'
+
+
 
 const chatSchema = z.object({
   message: z.string().trim().min(1).max(2000),
   conversationId: z.string().uuid().optional()
 
+}).strict()
+const yesReplies = [
+  'yes',
+  'confirm',
+  'yes confirm',
+  'place it',
+  'haan'
+]
+
+const noReplies = [
+  'no',
+  'cancel checkout',
+  'do not order',
+  'nahi'
+]
+
+const checkoutTriggers = [
+  'checkout',
+  'review my order',
+  'place my order'
+]
+const checkoutSchema = z.object({
+  conversationId: z.string().uuid(),
+  action: z.enum(checkoutActions)
 }).strict()
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -82,7 +109,7 @@ export function createApp(db: PrismaClient) {
       return res.status(404).json({
         error: 'Conversation not found'
       })
-    }
+    } 
   
     await saveMessage(
       db,
@@ -90,6 +117,88 @@ export function createApp(db: PrismaClient) {
       'USER',
       input.message
     )
+    const normalized = input.message
+      .trim()
+      .toLowerCase()
+      .replace(/[.!?]+$/, '')
+
+    const waitingForApproval =
+      conversation.confirmationStage === 'AWAITING_CONFIRMATION' ||
+      conversation.confirmationStage === 'AWAITING_EXTRA_CONFIRMATION'
+
+    if (waitingForApproval && yesReplies.includes(normalized)) {
+      const result = await confirmCheckout(
+        db,
+        conversation,
+        authorization
+      )
+
+      await saveMessage(
+        db,
+        conversation.id,
+        'ASSISTANT',
+        result.message
+      )
+
+      return res.json({
+        conversationId: conversation.id,
+        ...result
+      })
+    }
+
+    if (waitingForApproval && noReplies.includes(normalized)) {
+      const result = await declineCheckout(
+        db,
+        conversation
+      )
+
+      await saveMessage(
+        db,
+        conversation.id,
+        'ASSISTANT',
+        result.message
+      )
+
+      return res.json({
+        conversationId: conversation.id,
+        ...result
+      })
+    }
+
+    if (waitingForApproval) {
+      await db.conversation.updateMany({
+        where: {
+          id: conversation.id,
+          userId: user.id,
+          pendingConfirmationId: conversation.pendingConfirmationId,
+          confirmationStage: conversation.confirmationStage
+        },
+        data: {
+          pendingConfirmationId: null,
+          confirmationStage: 'NONE'
+        }
+      })
+    }
+
+    if (checkoutTriggers.includes(normalized)) {
+      const result = await startCheckout(
+        db,
+        conversation,
+        authorization
+      )
+
+      await saveMessage(
+        db,
+        conversation.id,
+        'ASSISTANT',
+        result.message
+      )
+
+      return res.json({
+        conversationId: conversation.id,
+        ...result
+      })
+    }
   
     const history = await getHistory(
       db,
@@ -120,7 +229,60 @@ export function createApp(db: PrismaClient) {
       ...result
     })
   })
+  app.post('/api/chat/checkout', async (req, res) => {
+    const input = checkoutSchema.parse(req.body)
   
+    const authorization = req.headers.authorization
+  
+    if (!authorization) {
+      return res.status(401).json({
+        error: 'Authentication required'
+      })
+    }
+  
+    const conversation = await getConversation(
+      db,
+      res.locals.user.id,
+      input.conversationId
+    )
+  
+    if (!conversation) {
+      return res.status(404).json({
+        error: 'Conversation not found'
+      })
+    }
+  
+    const result =
+      input.action === 'preview'
+        ? await startCheckout(
+            db,
+            conversation,
+            authorization
+          )
+        : input.action === 'confirm'
+          ? await confirmCheckout(
+              db,
+              conversation,
+              authorization
+            )
+          : await declineCheckout(
+              db,
+              conversation
+            )
+  
+    await saveMessage(
+      db,
+      conversation.id,
+      'ASSISTANT',
+      result.message
+    )
+  
+    res.json({
+      conversationId: conversation.id,
+      ...result
+    })
+  })
+
   app.post('/api/cart/items', async(req,res)=>{
     const input = addItemSchema.parse(req.body)
     const result = await addToCart(
@@ -291,6 +453,11 @@ export function createApp(db: PrismaClient) {
 
   const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
     if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues })
+    if (err instanceof CheckoutError) {
+      return res.status(400).json({
+        error: err.message
+      })
+    }
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       return res.status(409).json({ error: 'Email already registered' })
     }
