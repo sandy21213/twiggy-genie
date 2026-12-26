@@ -5,13 +5,14 @@ import { authenticate, credentials, deliveryProfile, encode, issue, profile, ver
 import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
 import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrder,cancelOrder } from './orders.js'
-
+import { registerMcpRoutes } from './mcp/transport.js'
 
 export function createApp(db: PrismaClient) {
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json({ limit: '16kb' }))
-
+  registerMcpRoutes(app, db)
+  
   async function resolveCity(input: string) {
     const row = await db.restaurant.findFirst({
       where: { city: { equals: input, mode: 'insensitive' } }, select: { city: true }
