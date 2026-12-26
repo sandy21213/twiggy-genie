@@ -1,6 +1,7 @@
 import { createApp } from '../src/app.js'
 import { temporaryDatabase } from './temporaryDatabase.js'
 import { startSimulator } from '../src/simulator.js'
+import 'dotenv/config'
 const { db, pg } = await temporaryDatabase(55433)
 const simulator = startSimulator(db)
 const server = createApp(db).listen(3000, '127.0.0.1', () => {

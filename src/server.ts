@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { createApp } from './app.js'
 import { startSimulator } from './simulator.js'
-
+import 'dotenv/config'
 const db = new PrismaClient()
 const port = Number(process.env.PORT ?? 3000)
 const simulator = startSimulator(db)

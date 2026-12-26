@@ -6,13 +6,18 @@ import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
 import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrder,cancelOrder } from './orders.js'
 import { registerMcpRoutes } from './mcp/transport.js'
+import { runGenie } from './agent/genie.js'
 
+
+const chatSchema = z.object({
+  message: z.string().trim().min(1).max(2000)
+}).strict()
 export function createApp(db: PrismaClient) {
   const app = express()
   app.disable('x-powered-by')
   app.use(express.json({ limit: '16kb' }))
   registerMcpRoutes(app, db)
-  
+
   async function resolveCity(input: string) {
     const row = await db.restaurant.findFirst({
       where: { city: { equals: input, mode: 'insensitive' } }, select: { city: true }
@@ -50,6 +55,24 @@ export function createApp(db: PrismaClient) {
     if (!user) return res.status(401).json({ error: 'Invalid or expired token' })
     res.locals.user = user
     next()
+  })
+  app.post('/api/chat', async (req, res) => {
+    const input = chatSchema.parse(req.body)
+  
+    const authorization = req.headers.authorization
+  
+    if (!authorization) {
+      return res.status(401).json({
+        error: 'Authentication required'
+      })
+    }
+  
+    const result = await runGenie(
+      authorization,
+      input.message
+    )
+  
+    res.status(200).json(result)
   })
   
 

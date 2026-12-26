@@ -11,8 +11,12 @@
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "^3.0.156",
+    "@ai-sdk/mcp": "^1.0.110",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@prisma/client": "6.19.0",
+    "ai": "^6.0.353",
+    "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "zod": "^4.1.0"
   },
