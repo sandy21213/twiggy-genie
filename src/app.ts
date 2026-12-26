@@ -4,8 +4,7 @@ import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
-import { previewOrder } from './orders.js'
-import { error } from 'console'
+import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder } from './orders.js'
 
 
 export function createApp(db: PrismaClient) {
@@ -123,6 +122,39 @@ export function createApp(db: PrismaClient) {
     }
     res.status(200).json(result)
   })
+  app.post('/api/orders', async (req, res) => {
+    const input = placeOrderSchema.parse(req.body)
+  
+    const result = await placeOrder(
+      db,
+      res.locals.user,
+      input
+    )
+  
+    if (!result.ok) {
+      return res.status(400).json(result)
+    }
+  
+    res.status(201).json(result)
+  })
+  app.post(
+    '/api/orders/confirm-high-value',
+    async (req, res) => {
+      const input = placeOrderSchema.parse(req.body)
+  
+      const result = await approveHighValueOrder(
+        db,
+        res.locals.user,
+        input.confirmationId
+      )
+  
+      if (!result.ok) {
+        return res.status(400).json(result)
+      }
+  
+      res.status(200).json(result)
+    }
+  )
 
   app.post('/api/logout',async(req,res)=>{
     await revokeSession(db,req.headers.authorization)

@@ -23,7 +23,21 @@ async function bearer() {
   const { body } = await api.post('/api/eval/token').send(profile).expect(200)
   return 'Bearer ' + body.token
 }
+async function createPreview(auth: string) {
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 2
+    })
+    .expect(200)
 
+  const response = await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(200)
+
+  return response.body.confirmationId as string
+}
 it('preserves the original catalogue on a second import', async () => {
   const { db } = database
   await seed(db)
@@ -559,4 +573,164 @@ it('requires extra confirmation above 2000 rupees', async () => {
 
   expect(response.body.requiresExtraConfirmation)
     .toBe(true)
+})
+
+it('places an order with a valid confirmation', async () => {
+  const auth = await bearer()
+
+  const confirmationId = await createPreview(auth)
+
+  const response = await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(201)
+
+  expect(response.body.status).toBe('PLACED')
+  expect(response.body.total).toBe(456)
+  expect(response.body.orderId).toEqual(expect.any(String))
+
+  const cart = await api.get('/api/cart')
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(cart.body.total).toBe(0)
+  expect(cart.body.items).toHaveLength(0)
+})
+it('rejects orders without confirmation', async () => {
+  const auth = await bearer()
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({})
+    .expect(400)
+})
+it('prevents confirmation reuse', async () => {
+  const auth = await bearer()
+
+  const confirmationId = await createPreview(auth)
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(201)
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(400)
+})
+it('rejects another users confirmation', async () => {
+  const userA = await bearer()
+  const userB = await bearer()
+
+  const confirmationId = await createPreview(userA)
+
+  await api.post('/api/orders')
+    .set('Authorization', userB)
+    .send({ confirmationId })
+    .expect(400)
+})
+it('rejects checkout after cart changes', async () => {
+  const auth = await bearer()
+
+  const confirmationId = await createPreview(auth)
+
+  await api.patch('/api/cart/items/D0009')
+    .set('Authorization', auth)
+    .send({ quantity: 1 })
+    .expect(200)
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(400)
+})
+it('rejects expired confirmations', async () => {
+  const auth = await bearer()
+
+  const confirmationId = await createPreview(auth)
+
+  await database.db.orderConfirmation.update({
+    where: {
+      id: confirmationId
+    },
+    data: {
+      expiresAt: new Date(Date.now() - 1000)
+    }
+  })
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(400)
+})
+it('creates only one order for simultaneous requests', async () => {
+  const auth = await bearer()
+
+  const confirmationId = await createPreview(auth)
+
+  const [first, second] = await Promise.all([
+    api.post('/api/orders')
+      .set('Authorization', auth)
+      .send({ confirmationId }),
+
+    api.post('/api/orders')
+      .set('Authorization', auth)
+      .send({ confirmationId })
+  ])
+
+  expect(
+    [first.status, second.status].sort()
+  ).toEqual([201, 400])
+
+  const account = await api.get('/api/profile')
+    .set('Authorization', auth)
+    .expect(200)
+
+  const count = await database.db.order.count({
+    where: {
+      userId: account.body.id
+    }
+  })
+
+  expect(count).toBe(1)
+})
+it('requires additional approval above 2000', async () => {
+  const session = await api.post('/api/eval/token')
+    .send({
+      ...profile,
+      budget: 5000
+    })
+    .expect(200)
+
+  const auth = 'Bearer ' + session.body.token
+
+  await api.post('/api/cart/items')
+    .set('Authorization', auth)
+    .send({
+      dishId: 'D0009',
+      quantity: 9
+    })
+    .expect(200)
+
+  const preview = await api.post('/api/orders/preview')
+    .set('Authorization', auth)
+    .expect(200)
+
+  const confirmationId = preview.body.confirmationId
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(400)
+
+  await api.post('/api/orders/confirm-high-value')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(200)
+
+  await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(201)
 })
