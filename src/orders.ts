@@ -155,6 +155,37 @@ export async function previewOrder(
 
     })
 }
+export async function trackOrder(
+    db:PrismaClient,
+    user:User,
+    orderId:string
+){
+    const order  = await db.order.findFirst({
+        where:{
+            id:orderId,
+            userId:user.id
+        },
+        include:{
+            items:true,
+            restaurant:{
+                select:{
+                    id:true,
+                    name:true
+                }
+            }
+        }
+    })
+    if(!order){
+        return{
+            ok:false,
+            error:'Order not found'
+        }as const
+    }
+    return {
+        ok:true,
+        order
+    }as const
+}
 export async function placeOrder(
     db:PrismaClient,
     user:User,
@@ -326,4 +357,34 @@ export async function approveHighValueOrder(
       ok: true,
       message: 'Additional confirmation recorded'
     } as const
-  }
+}
+
+export async function cancelOrder(
+    db:PrismaClient,
+    user:User,
+    orderId:string
+){
+    const result = await db.order.updateMany({
+        where:{
+            id:orderId,
+            userId:user.id,
+            status:{
+                in:['PLACED','ACCEPTED']
+            }
+        },
+        data:{
+            status:'CANCELLED'
+        }
+    })
+    if(result.count!==1){
+        return{
+            ok:false,
+            error:'Order unavailable or cannot be cancelled'
+        }as const
+    }
+    return{
+        ok:true,
+        orderId,
+        status:'CANCELLED'
+    }as const
+}

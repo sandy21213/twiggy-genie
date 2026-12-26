@@ -4,6 +4,7 @@ import request from 'supertest'
 import { beforeAll, afterAll, expect, it, expectTypeOf } from 'vitest'
 import { createApp } from '../src/app.js'
 import { seed } from '../src/seed.js'
+import { advanceOrders } from '../src/simulator.js'
 
 let database: Awaited<ReturnType<typeof temporaryDatabase>>
 let api: ReturnType<typeof request>
@@ -733,4 +734,156 @@ it('requires additional approval above 2000', async () => {
     .set('Authorization', auth)
     .send({ confirmationId })
     .expect(201)
+})
+async function placeTestOrder(auth: string) {
+  const confirmationId = await createPreview(auth)
+  const response = await api.post('/api/orders')
+    .set('Authorization', auth)
+    .send({ confirmationId })
+    .expect(201)
+
+  return response.body.orderId as string
+}
+
+it('tracks own order', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  const response = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.ok).toBe(true)
+  expect(response.body.order.id).toBe(orderId)
+  expect(response.body.order.status).toBe('PLACED')
+  expect(response.body.order.total).toBe(456)
+  expect(response.body.order.items).toHaveLength(1)
+  expect(response.body.order.restaurant).toEqual(
+    expect.objectContaining({ id: expect.any(String), name: expect.any(String) })
+  )
+})
+
+it('rejects tracking another user\'s order', async () => {
+  const userA = await bearer()
+  const userB = await bearer()
+  const orderId = await placeTestOrder(userA)
+
+  await api.get('/api/orders/' + orderId)
+    .set('Authorization', userB)
+    .expect(404)
+})
+
+it('cancels a placed order', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  const response = await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.ok).toBe(true)
+  expect(response.body.orderId).toBe(orderId)
+  expect(response.body.status).toBe('CANCELLED')
+
+  const tracked = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(tracked.body.order.status).toBe('CANCELLED')
+})
+
+it('rejects cancelling an already cancelled order', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(200)
+
+  await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(400)
+})
+
+it('rejects cancelling a preparing order', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await advanceOrders(database.db, new Date(Date.now() + 35_000))
+
+  const tracked = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+  expect(tracked.body.order.status).toBe('PREPARING')
+
+  await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(400)
+})
+
+it('rejects cancelling a delivered order', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await advanceOrders(database.db, new Date(Date.now() + 100_000))
+
+  const tracked = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+  expect(tracked.body.order.status).toBe('DELIVERED')
+
+  await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(400)
+})
+
+it('advances a placed order to ACCEPTED after 15 seconds', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await advanceOrders(database.db, new Date(Date.now() + 20_000))
+
+  const response = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.order.status).toBe('ACCEPTED')
+})
+
+it('advances an order through all stages to DELIVERED', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await advanceOrders(database.db, new Date(Date.now() + 20_000))
+  expect((await api.get('/api/orders/' + orderId).set('Authorization', auth).expect(200)).body.order.status)
+    .toBe('ACCEPTED')
+
+  await advanceOrders(database.db, new Date(Date.now() + 35_000))
+  expect((await api.get('/api/orders/' + orderId).set('Authorization', auth).expect(200)).body.order.status)
+    .toBe('PREPARING')
+
+  await advanceOrders(database.db, new Date(Date.now() + 65_000))
+  expect((await api.get('/api/orders/' + orderId).set('Authorization', auth).expect(200)).body.order.status)
+    .toBe('OUT_FOR_DELIVERY')
+
+  await advanceOrders(database.db, new Date(Date.now() + 100_000))
+  expect((await api.get('/api/orders/' + orderId).set('Authorization', auth).expect(200)).body.order.status)
+    .toBe('DELIVERED')
+})
+
+it('ignores cancelled orders when simulator advances', async () => {
+  const auth = await bearer()
+  const orderId = await placeTestOrder(auth)
+
+  await api.post(`/api/orders/${orderId}/cancel`)
+    .set('Authorization', auth)
+    .expect(200)
+
+  await advanceOrders(database.db, new Date(Date.now() + 100_000))
+
+  const response = await api.get('/api/orders/' + orderId)
+    .set('Authorization', auth)
+    .expect(200)
+
+  expect(response.body.order.status).toBe('CANCELLED')
 })
