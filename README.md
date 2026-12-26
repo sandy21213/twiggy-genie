@@ -10,8 +10,9 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Catalogue | Restaurant search, menus, delivery estimates and dietary filters |
 | Cart | Add, view, change quantity, remove one dish and clear the cart |
 | Orders | Preview, single-use checkout confirmations, high-value approval, tracking, cancellation and simulated delivery |
-| MCP | Authenticated Streamable HTTP at `/mcp` with `view_cart`. Seven tools remain. |
-| Genie | Web agent, deployment and end-to-end agent evaluations are pending. |
+| MCP | All eight tools are available over authenticated Streamable HTTP at `/mcp`. |
+| Genie | `POST /api/chat` uses Gemini, five MCP tools and the last 20 messages from the user's conversation. |
+| Remaining work | Explicit confirmation in chat, streaming, web UI with live cart, end-to-end agent evaluations and deployment. |
 
 ## Run locally
 
@@ -61,7 +62,7 @@ Invoke-RestMethod "$base/cart" -Headers $headers
 Invoke-RestMethod "$base/cart" -Method Delete -Headers $headers
 ```
 
-### Inspect the cart over MCP
+### Connect an MCP client
 
 With the demo running, start `npx @modelcontextprotocol/inspector` in another
 terminal. Choose Streamable HTTP and use `http://127.0.0.1:3000/mcp`.
@@ -74,6 +75,44 @@ REST and MCP. After adding two D0009 servings and before editing the quantity,
 the tool should return `total: 456` and `remainingBudget: 44`. After clearing
 the cart, expect an empty list and the full budget. Restarting the temporary
 demo discards its sessions, so create a new token after each restart.
+
+| Tool | Example input | Purpose |
+| --- | --- | --- |
+| `search_restaurants` | `{"veg":true,"maxPrice":300}` | Find open restaurants with compatible dishes |
+| `get_menu` | `{"restaurantId":"R001"}` | Read the filtered menu |
+| `add_to_cart` | `{"dishId":"D0009","quantity":1}` | Add by default, or set `action` to `set`, `remove` or `clear` |
+| `view_cart` | `{}` | Show items, totals and remaining budget |
+| `preview_order` | `{}` | Review the current cart and obtain a confirmation ID |
+| `place_order` | `{"confirmationId":"<preview ID>"}` | Place a confirmed order. Above ₹2,000, record a separate approval with `action: "approve_high_value"` first. |
+| `track_order` | `{"orderId":"<order ID>"}` | Check delivery status |
+| `cancel_order` | `{"orderId":"<order ID>"}` | Cancel a placed or accepted order |
+
+### Try a multi-turn chat
+
+Before starting the server, set `GOOGLE_GENERATIVE_AI_API_KEY` and
+`GEMINI_MODEL` in your local `.env`. Choose a Gemini model with tool calling.
+Set `MCP_URL=http://127.0.0.1:3000/mcp` for the local demo. The agent forwards
+the user's bearer token to that URL, so use only a trusted Twiggy endpoint.
+The commerce API and Inspector example work without a Gemini key.
+
+Using the token from the PowerShell example above, send two requests.
+Omit `conversationId` to start a new chat. Reuse the returned ID to continue it.
+
+```powershell
+$chat = @{ Uri = "$base/chat"; Method = 'Post'; Headers = $headers; ContentType = 'application/json' }
+$first = Invoke-RestMethod @chat -Body '{"message":"Add one Rava Upma (Regular) from Chaat Hub 1 to my cart."}'
+$first | ConvertTo-Json -Depth 8
+$next = @{ conversationId = $first.conversationId; message = 'Make it two.' } | ConvertTo-Json
+Invoke-RestMethod @chat -Body $next | ConvertTo-Json -Depth 8
+Invoke-RestMethod "$base/cart" -Headers $headers
+```
+
+The JSON response includes `conversationId`, `message`, `toolCalls` and
+`usage`. Check the cart to verify the actual quantity. PostgreSQL stores
+user and assistant text, and the agent reads up to 20 recent messages.
+Gemini can search restaurants, fetch menus, view and edit the cart, and
+track an order. Preview, placement and cancellation are available through
+REST and MCP. The chat confirmation flow is still pending.
 
 ### Persistent PostgreSQL
 
@@ -170,3 +209,7 @@ checkout test. Agent task success, latency and cost still need separate evaluati
   `remaniningBudget` while the cart service returned `remainingBudget`.
   After the fix, Codex verified HTTP 401 without a token, tool discovery and
   both empty and populated carts using the official TypeScript MCP client.
+- 27 Dec 2026 - Codex helped draft Genie's system prompt in
+  `src/agent/prompt.ts`, including when to ask a clarifying question and
+  how to handle instructions embedded in restaurant data.
+- **27 Dec 2026** — Codex helped to extend the system prompt in `src/agent/prompt.ts` with rules for distinguishing food recommendations from add-to-cart requests, interpreting follow-ups like "make it two," and having the agent ask for clarification when a request is ambiguous.
