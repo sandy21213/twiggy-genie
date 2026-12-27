@@ -6,10 +6,10 @@ import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
 import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrder,cancelOrder } from './orders.js'
 import { registerMcpRoutes } from './mcp/transport.js'
-import { runGenie } from './agent/genie.js'
+import { runGenie, streamGenie } from './agent/genie.js'
 import { getConversation,getHistory,saveMessage } from './agent/memory.js'
 import { checkoutActions,startCheckout,confirmCheckout,declineCheckout,CheckoutError } from './agent/checkout.js'
-
+import { beginStream,sendEvent } from './agent/stream.js'
 
 
 const chatSchema = z.object({
@@ -208,6 +208,66 @@ export function createApp(db: PrismaClient) {
       db,
       conversation.id
     )
+    
+    const wantsStream = req.headers.accept?.includes('text/event-stream')
+    
+    if (wantsStream) {
+      beginStream(res)
+    
+      const controller = new AbortController()
+    
+      res.on('close', () => {
+        controller.abort()
+      })
+    
+      sendEvent(res, 'conversation', {
+        conversationId: conversation.id
+      })
+    
+      try {
+        const result = await streamGenie(
+          authorization,
+          history,
+        
+          (event, data) => {
+            sendEvent(res, event, data)
+          },
+        
+          controller.signal
+        )
+      
+        if (controller.signal.aborted) {
+          return
+        }
+      
+        if (!result.message.trim()) {
+          throw new Error('Empty assistant response')
+        }
+      
+        await saveMessage(
+          db,
+          conversation.id,
+          'ASSISTANT',
+          result.message
+        )
+      
+        sendEvent(res, 'done', {
+          conversationId: conversation.id,
+          usage: result.usage,
+          toolCalls: result.toolCalls
+        })
+      } catch (error) {
+        console.error('Genie stream failed', error)
+      
+        sendEvent(res, 'error', {
+          message: 'Genie could not complete this request.'
+        })
+      } finally {
+        res.end()
+      }
+    
+      return
+    }
   
     const result = await runGenie(
       authorization,
