@@ -253,8 +253,33 @@ Cancelled orders stay cancelled.
 `npm run check` checks TypeScript. `npm test` runs the HTTP integration
 suite against temporary PostgreSQL on port 55433. Stop the demo before
 running tests because it uses the same port. The Gemini tests simulate
-provider responses without using API credits. Agent task success, latency
-and cost still need separate evaluation.
+provider responses without using API credits.
+
+### Agent evaluations
+
+Run the evaluation runner against `data/intents.json` (uses temporary
+PostgreSQL on port 55434 so it can run standalone):
+
+```powershell
+npm run eval
+```
+
+By default it runs the first 25 intents, checks diet, allergen, budget,
+confirmation, clarification and injection expectations, and writes a JSON
+report to `eval-results.json` with task success rate, constraint violations,
+average tool calls, latency (average and p95), token usage and estimated cost.
+
+Optional flags:
+
+```powershell
+npm run eval -- --limit 40 --output eval-results.json
+npm run eval -- --base-url http://127.0.0.1:3000
+```
+
+Set `EVAL_INPUT_COST_PER_M` and `EVAL_OUTPUT_COST_PER_M` in `.env` to match
+your active Gemini model's pricing (defaults to `$0.10` / `$0.40` per 1M
+tokens). Record the actual measured numbers here after running against a
+live Gemini key.
 
 ## AI usage log
 
@@ -311,3 +336,8 @@ and cost still need separate evaluation.
   `OrderHistoryPanel.tsx` with status badges, live tracking links and cancel
   actions for `PLACED`/`ACCEPTED` orders, and wired the Orders button in
   `web/src/App.tsx`.
+- 27 Dec 2026 - Gemini implemented the standalone agent evaluation runner
+  (`scripts/eval.ts`, `npm run eval`) against `data/intents.json`, and
+  polished frontend responsiveness and accessibility (sticky header, framed
+  chat/cart layout, mobile borders, `Escape` modal dismissal, `aria-live`
+  order updates, focus-visible styles and `prefers-reduced-motion`).
