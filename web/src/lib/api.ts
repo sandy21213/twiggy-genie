@@ -1,3 +1,13 @@
+export class ApiError extends Error {
+    readonly status: number
+  
+    constructor(message: string, status: number) {
+      super(message)
+  
+      this.name = 'ApiError'
+      this.status = status
+    }
+}
 export async function api<T>(
     path: string,
     options: RequestInit = {}
@@ -39,7 +49,7 @@ export async function api<T>(
           ? data.error
           : 'Request failed'
   
-      throw new Error(message)
+        throw new ApiError(message, response.status)   
     }
   
     if (response.status === 204) {

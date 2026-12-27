@@ -12,6 +12,8 @@ export interface Profile {
   diet: Diet
   allergens: string[]
   budget: number
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface CartItem {
@@ -44,4 +46,26 @@ export interface Order {
   status: string
   total: number
   placedAt: string
+}
+export interface DeliveryProfile {
+    city: string
+    address: string
+    diet: Diet
+    allergens: string[]
+    budget: number
+    lat?: number
+    lng?: number
+  }
+  
+export interface Credentials {
+    email: string
+    password: string
+}
+  
+export interface SignupRequest extends Credentials {
+    profile: DeliveryProfile
+}
+  
+export interface AuthResponse {
+    token: string
 }
