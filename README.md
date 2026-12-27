@@ -14,7 +14,8 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Genie | `POST /api/chat` uses Gemini, five MCP tools and the last 20 messages from the user's conversation. |
 | Chat checkout | Preview, decline and explicit approval with a fresh challenge for high-value orders |
 | Streaming | Server-sent text and tool events with a Gemini fallback for HTTP 503 |
-| Frontend | React and Vite scaffold in `web/`. Chat UI, live cart, agent evaluations and deployment are pending. |
+| Frontend | React demo creates an evaluation session and displays the user's city, budget, diet and current cart total. |
+| Remaining work | Browser chat and checkout, live cart controls, agent evaluations and deployment. |
 
 ## Run locally
 
@@ -140,10 +141,28 @@ that could have modified it.
 
 ### Frontend development
 
-From the repository root run `npm --prefix web ci` and
-`npm --prefix web run dev`. The starter uses React, TypeScript and Vite.
-Tailwind CSS, Lucide React, Motion and React Markdown are installed.
-Build with `npm --prefix web run build`. Keep Gemini credentials on the backend.
+Keep the API running on port 3000 with `npm run demo` or `npm run dev`.
+In a second terminal, run these commands from the repository root.
+
+```powershell
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+Open [the local React app](http://localhost:5173) and select **Try Genie**.
+Each click starts a fresh Bengaluru evaluation account with a vegetarian
+diet, a peanut allergy and a ₹500 budget. The initial cart total is ₹0.
+This account is separate from any created with the PowerShell example.
+
+[App.tsx](web/src/App.tsx) stores the token in the tab's `sessionStorage`
+under `twiggy_token`, then loads `GET /api/profile` and `GET /api/cart` in
+parallel. The [API helper](web/src/lib/api.ts) attaches the bearer token.
+Vite proxies `/api` to `http://127.0.0.1:3000` during development. Keep Gemini
+credentials on the backend.
+
+The summary shows the cart total when the session starts. Reloading the page
+currently returns to the welcome screen. Streaming and checkout are available
+through the API. Build the frontend with `npm --prefix web run build`.
 
 ### Persistent PostgreSQL
 
@@ -254,3 +273,6 @@ and cost still need separate evaluation.
   requests, and added simulated outage tests including a cart edit before a
   503. A live streaming check timed out on the primary and received text
   from the backup model.
+- 27 Dec 2026 - Codex helped with the initial React layout, the demo login
+  and profile/cart requests, and the Tailwind theme in `web/src/index.css`,
+  including the orange button and warm off-white background colours.
