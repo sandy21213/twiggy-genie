@@ -18,6 +18,8 @@ export default function App() {
   const [error, setError] =
     useState('')
 
+  const [chatBusy, setChatBusy] =
+    useState(false)
   async function startDemo() {
     setLoading(true)
     setError('')
@@ -61,14 +63,22 @@ export default function App() {
     }
   }
   async function refreshCart() {
-  try {
-    const updatedCart = await api<Cart>('/cart')
-
-    setCart(updatedCart)
-  } catch {
-    setError('Could not refresh your cart')
+    try {
+      const updatedCart =
+        await api<Cart>('/cart')
+  
+      setCart(previous =>
+        !previous ||
+        updatedCart.version >= previous.version
+          ? updatedCart
+          : previous
+      )
+  
+      setError('')
+    } catch {
+      setError('Could not refresh your cart')
+    }
   }
-}
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -121,14 +131,18 @@ export default function App() {
       ) : (
         <section className="mx-auto max-w-5xl p-8">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
-
-            <ChatPanel
-              onCartChange={() => {
-                void refreshCart()
-              }}
-            />
-
-            <CartPanel cart={cart} />
+          <ChatPanel
+            onCartChange={() => {
+              void refreshCart()
+            }}
+            onBusyChange={setChatBusy}
+          />
+          
+          <CartPanel
+            cart={cart}
+            onCartChange={refreshCart}
+            disabled={chatBusy}
+          />
 
             {error && (
               <p

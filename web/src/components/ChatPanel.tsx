@@ -6,9 +6,9 @@ import {sendChatMessage} from '../lib/stream'
 import type {ChatMessage} from '../types'
 
 interface ChatPanelProps {
-    onCartChange: () => void
+  onCartChange: () => void
+  onBusyChange: (busy: boolean) => void
 }
-
 interface ToolActivity {
     id: string
     name: string
@@ -16,7 +16,8 @@ interface ToolActivity {
 }
 
 export default function ChatPanel({
-    onCartChange
+    onCartChange,
+    onBusyChange
   }: ChatPanelProps) {
     const [messages, setMessages] =
       useState<ChatMessage[]>([])
@@ -47,6 +48,16 @@ export default function ChatPanel({
           block: 'end'
         })
     }, [messages, tools])
+
+    useEffect(() => {
+        onBusyChange(
+          loading || Boolean(approvalChallengeId)
+        )
+      }, [
+        loading,
+        approvalChallengeId,
+        onBusyChange
+    ])
     async function sendMessage(text: string) {
         const content = text.trim()
       
