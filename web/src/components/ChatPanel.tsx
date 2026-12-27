@@ -9,6 +9,7 @@ interface ChatPanelProps {
   diet: Diet
   onCartChange: () => void
   onBusyChange: (busy: boolean) => void
+  onOrderPlaced: (orderId: string) => void
 }
 interface ToolActivity {
     id: string
@@ -26,7 +27,8 @@ const breakfastSuggestionByDiet: Record<Diet, string> = {
 export default function ChatPanel({
     diet,
     onCartChange,
-    onBusyChange
+    onBusyChange,
+    onOrderPlaced
   }: ChatPanelProps) {
     const [messages, setMessages] =
       useState<ChatMessage[]>([])
@@ -155,7 +157,9 @@ export default function ChatPanel({
                 setApprovalChallengeId(
                   response.approvalChallengeId
                 )
-      
+                if(response.order){
+                    onOrderPlaced(response.order.orderId)
+                }      
                 setMessages(previous =>
                   previous.map(message =>
                     message.id === assistantId

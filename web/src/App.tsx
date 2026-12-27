@@ -1,4 +1,4 @@
-import { useState ,useEffect} from 'react'
+import { useState ,useEffect,useCallback} from 'react'
 import {ShoppingBag,MapPin,LogOut,LoaderCircle,Settings} from 'lucide-react'
 import { api,ApiError } from './lib/api'
 import type {Profile,Cart} from './types'
@@ -7,7 +7,7 @@ import CartPanel from './components/CartPanel'
 import {loadAccount,getToken,saveToken,clearToken,logout} from './lib/auth'
 import AuthPanel from './components/AuthPanel'
 import ProfilePanel from './components/ProfilePanel.tsx'
-
+import OrderTracker from './components/OrderTracker'
 
 
 export default function App() {
@@ -30,7 +30,18 @@ export default function App() {
   
   const [showProfile, setShowProfile] =
     useState(false)
+  const [activeOrderId, setActiveOrderId] =
+    useState<string | null>(null)
 
+  const handleSessionExpired = useCallback(() => {
+      clearToken()
+      setProfile(null)
+      setCart(null)
+      setShowProfile(false)
+      setActiveOrderId(null)
+      setChatBusy(false)
+      setError('Your session expired. Please sign in again.')
+  }, [])
   async function handleAuthenticated() {
     const account = await loadAccount()
     
@@ -44,12 +55,7 @@ export default function App() {
       setCart(updated)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        clearToken()
-        setProfile(null)
-        setCart(null)
-        setShowProfile(false)
-        setChatBusy(false)
-        setError('Your session expired. Please sign in again.')
+        handleSessionExpired()
       } else {
         setError(
           err instanceof Error
@@ -59,6 +65,7 @@ export default function App() {
       }
     }
   }
+  
   useEffect(() => {
     let active = true
   
@@ -151,6 +158,7 @@ export default function App() {
       setCart(null)
       setShowProfile(false)
       setChatBusy(false)
+      setActiveOrderId(null)
   
     } catch (err) {
       if (
@@ -161,6 +169,8 @@ export default function App() {
         setProfile(null)
         setCart(null)
         setShowProfile(false)
+        setActiveOrderId(null)
+        setChatBusy(false)
       } else {
         setError(
           'Could not sign out. Please try again.'
@@ -258,6 +268,13 @@ export default function App() {
           </div>
       ) : (
         <section className="mx-auto max-w-5xl p-8">
+          {activeOrderId && (
+            <OrderTracker
+              orderId={activeOrderId}
+              onClose={() => setActiveOrderId(null)}
+              onUnauthorized={handleSessionExpired}
+            />
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
           <ChatPanel
             diet={profile.diet}
@@ -265,6 +282,7 @@ export default function App() {
               void refreshCart()
             }}
             onBusyChange={setChatBusy}
+            onOrderPlaced={setActiveOrderId}
           />
 
           <CartPanel
