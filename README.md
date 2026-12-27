@@ -13,9 +13,9 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | MCP | All eight tools are available over authenticated Streamable HTTP at `/mcp`. |
 | Genie | `POST /api/chat` uses Gemini, five MCP tools and the last 20 messages from the user's conversation. |
 | Chat checkout | Preview, decline and explicit approval with a fresh challenge for high-value orders |
-| Streaming | Server-sent text and tool events with a Gemini fallback for HTTP 503 |
-| Frontend | React demo creates an evaluation session and displays the user's city, budget, diet and current cart total. |
-| Remaining work | Browser chat and checkout, live cart controls, agent evaluations and deployment. |
+| Streaming | Server-sent text and tool events with Gemini fallback for quota limits, temporary errors and opening timeouts |
+| Frontend | React demo with streaming chat, tool activity, a cart summary and checkout approval buttons |
+| Remaining work | Direct cart controls, agent evaluations and deployment. |
 
 ## Run locally
 
@@ -126,7 +126,10 @@ Send `Accept: text/event-stream` to `POST /api/chat` to receive `conversation`,
 `text`, `tool-start`, `tool-finish`, `cart-refresh` and `done` or `error` events.
 Checkout replies still use JSON. Check the response content type before parsing.
 
-If Gemini returns HTTP 503 when opening a model request, Genie waits briefly,
+If Gemini returns HTTP 429, Genie immediately tries a different configured
+backup model. If both models are limited or no distinct backup is configured,
+the client receives `MODEL_RATE_LIMITED` over SSE or HTTP 429 for JSON.
+For other retryable errors such as HTTP 503, Genie waits briefly,
 retries that request once and then tries `GEMINI_FALLBACK_MODEL` (default
 `gemini-3.5-flash-lite`). A timeout skips any remaining primary retry and
 switches to the backup. The timeout is 12 seconds to open a stream or 30
@@ -160,9 +163,12 @@ parallel. The [API helper](web/src/lib/api.ts) attaches the bearer token.
 Vite proxies `/api` to `http://127.0.0.1:3000` during development. Keep Gemini
 credentials on the backend.
 
-The summary shows the cart total when the session starts. Reloading the page
-currently returns to the welcome screen. Streaming and checkout are available
-through the API. Build the frontend with `npm --prefix web run build`.
+Select **Show my cart** to see tool activity and a streamed reply. Ask Genie
+to add one Rava Upma (D0009) and check that the sidebar updates. Type
+`checkout` to review the items and total. Choose **No, cancel** to keep the
+cart or **Yes, confirm** to place the demo order. Checkout replies use JSON.
+Reloading returns to the welcome screen. Build the frontend with
+`npm --prefix web run build`.
 
 ### Persistent PostgreSQL
 
@@ -276,3 +282,8 @@ and cost still need separate evaluation.
 - 27 Dec 2026 - Codex helped with the initial React layout, the demo login
   and profile/cart requests, and the Tailwind theme in `web/src/index.css`,
   including the orange button and warm off-white background colours.
+- 27 Dec 2026 - Codex provided examples for the React chat, cart sidebar
+  and stream reader. It traced `AI_RetryError` to Gemini's daily request
+  quota, added immediate fallback on HTTP 429 and disabled duplicate SDK
+  retries. It added tests for exhausted quotas and a cart edit before a
+  rate limit, and verified a live switch from HTTP 429 to a streamed reply.

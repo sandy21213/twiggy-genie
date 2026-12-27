@@ -30,6 +30,7 @@ export async function runGenie(
 
     const result = await generateText({
       model,
+      maxRetries: 0, // model.ts owns the retry budget and fallback.
 
       system: GENIE_SYSTEM_PROMPT,
 
@@ -86,6 +87,7 @@ export async function streamGenie(
 
     const result = streamText({
       model,
+      maxRetries: 0,
       // The route handles errors without logging prompts or provider headers.
       onError: () => {},
 

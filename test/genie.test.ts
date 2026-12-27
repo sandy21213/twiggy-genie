@@ -10,6 +10,9 @@ vi.mock('../src/agent/client.js', () => ({ createTwiggyClient: vi.fn() }))
 const messages = [{ role: 'user' as const, content: 'Add one upma' }]
 const add = vi.fn(async () => ({ total: 228 }))
 const fetchMock = vi.fn<typeof fetch>()
+const limited = () => Response.json({
+  error: { code: 429, message: 'Daily quota exceeded', status: 'RESOURCE_EXHAUSTED' }
+}, { status: 429 })
 const busy = () => Response.json({
   error: { code: 503, message: 'High demand', status: 'UNAVAILABLE' }
 }, { status: 503 })
@@ -77,6 +80,31 @@ it.each(['stream', 'json'])('limits retries and reports a busy model for %s', as
   await expect(result).rejects.toBeInstanceOf(ModelBusyError)
   expect(fetchMock).toHaveBeenCalledTimes(3)
 }, 15000)
+
+it('switches on the first 429 without replaying a cart edit', async () => {
+  fetchMock.mockResolvedValueOnce(chunk({
+    functionCall: { name: 'add_to_cart', args: { dishId: 'D0009' } }
+  })).mockResolvedValueOnce(limited()).mockResolvedValueOnce(chunk({ text: 'Added.' }))
+  const response = await streamGenie('test', messages, vi.fn())
+  expect(response.message).toBe('Added.')
+  expect(add).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(String(fetchMock.mock.calls[2][0])).toContain('gemini-backup')
+})
+
+it.each(['stream', 'json'])('reports exhausted quota for %s when both models return 429', async mode => {
+  fetchMock.mockImplementation(async () => limited())
+  const result = mode === 'stream' ? streamGenie('test', messages, vi.fn()) : runGenie('test', messages)
+  await expect(result).rejects.toMatchObject({ rateLimited: true })
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+it.each(['', 'gemini-primary'])('does not retry a limited model with fallback "%s"', async backup => {
+  vi.stubEnv('GEMINI_FALLBACK_MODEL', backup)
+  fetchMock.mockImplementation(async () => limited())
+  await expect(streamGenie('test', messages, vi.fn())).rejects.toMatchObject({ rateLimited: true })
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
 
 it('does not switch models for invalid credentials', async () => {
   fetchMock.mockResolvedValueOnce(Response.json({

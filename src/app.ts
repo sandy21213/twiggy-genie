@@ -262,7 +262,7 @@ export function createApp(db: PrismaClient) {
         const busy = error instanceof ModelBusyError
         if (!busy) console.error('Genie stream failed', error instanceof Error ? error.name : 'Unknown')
         sendEvent(res, 'error', {
-          code: busy ? 'MODEL_BUSY' : 'STREAM_FAILED',
+          code: busy ? (error.rateLimited ? 'MODEL_RATE_LIMITED' : 'MODEL_BUSY') : 'STREAM_FAILED',
           message: busy ? error.message : 'Genie could not complete this request. Check your cart before retrying.'
         })
       } finally {
@@ -277,8 +277,9 @@ export function createApp(db: PrismaClient) {
       result = await runGenie(authorization, history)
     } catch (error) {
       if (!(error instanceof ModelBusyError)) throw error
-      return res.status(503).json({
-        code: 'MODEL_BUSY', error: error.message, conversationId: conversation.id
+      return res.status(error.rateLimited ? 429 : 503).json({
+        code: error.rateLimited ? 'MODEL_RATE_LIMITED' : 'MODEL_BUSY',
+        error: error.message, conversationId: conversation.id
       })
     }
   
