@@ -12,7 +12,9 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Orders | Preview, single-use checkout confirmations, high-value approval, tracking, cancellation and simulated delivery |
 | MCP | All eight tools are available over authenticated Streamable HTTP at `/mcp`. |
 | Genie | `POST /api/chat` uses Gemini, five MCP tools and the last 20 messages from the user's conversation. |
-| Remaining work | Explicit confirmation in chat, streaming, web UI with live cart, end-to-end agent evaluations and deployment. |
+| Chat checkout | Preview, decline and explicit approval with a fresh challenge for high-value orders |
+| Streaming | Server-sent text and tool events with a Gemini fallback for HTTP 503 |
+| Frontend | React and Vite scaffold in `web/`. Chat UI, live cart, agent evaluations and deployment are pending. |
 
 ## Run locally
 
@@ -111,8 +113,37 @@ The JSON response includes `conversationId`, `message`, `toolCalls` and
 `usage`. Check the cart to verify the actual quantity. PostgreSQL stores
 user and assistant text, and the agent reads up to 20 recent messages.
 Gemini can search restaurants, fetch menus, view and edit the cart, and
-track an order. Preview, placement and cancellation are available through
-REST and MCP. The chat confirmation flow is still pending.
+track an order. Send `checkout` to review the cart. Include the returned
+`approvalChallengeId` and `conversationId` with the next `yes`. Above ₹2,000,
+display the second prompt and use its new challenge only after another yes.
+The button-based equivalent is `POST /api/chat/checkout` with the conversation
+ID, an action (`preview`, `confirm` or `decline`) and the challenge for confirmation.
+
+### Streaming and Gemini availability
+
+Send `Accept: text/event-stream` to `POST /api/chat` to receive `conversation`,
+`text`, `tool-start`, `tool-finish`, `cart-refresh` and `done` or `error` events.
+Checkout replies still use JSON. Check the response content type before parsing.
+
+If Gemini returns HTTP 503 when opening a model request, Genie waits briefly,
+retries that request once and then tries `GEMINI_FALLBACK_MODEL` (default
+`gemini-3.5-flash-lite`). A timeout skips any remaining primary retry and
+switches to the backup. The timeout is 12 seconds to open a stream or 30
+seconds for a non-streamed model request. Set the fallback variable to an
+empty string to use only the primary model. Restart after changing `.env`. This policy
+applies to both JSON and streaming. It does not restart a conversation turn,
+repeat an earlier tool call or restart a partially delivered stream.
+
+If capacity or timeout retries run out, the client receives `MODEL_BUSY` in an SSE error
+event or an HTTP 503 JSON response. Refresh the cart before retrying a message
+that could have modified it.
+
+### Frontend development
+
+From the repository root run `npm --prefix web ci` and
+`npm --prefix web run dev`. The starter uses React, TypeScript and Vite.
+Tailwind CSS, Lucide React, Motion and React Markdown are installed.
+Build with `npm --prefix web run build`. Keep Gemini credentials on the backend.
 
 ### Persistent PostgreSQL
 
@@ -185,9 +216,10 @@ Cancelled orders stay cancelled.
 ## Checks
 
 `npm run check` checks TypeScript. `npm test` runs the HTTP integration
-suite against a separate temporary PostgreSQL instance on port 55432.
-On 26 Dec 2026 all 48 integration tests passed, including the simultaneous
-checkout test. Agent task success, latency and cost still need separate evaluation.
+suite against temporary PostgreSQL on port 55433. Stop the demo before
+running tests because it uses the same port. The Gemini tests simulate
+provider responses without using API credits. Agent task success, latency
+and cost still need separate evaluation.
 
 ## AI usage log
 
@@ -212,4 +244,13 @@ checkout test. Agent task success, latency and cost still need separate evaluati
 - 27 Dec 2026 - Codex helped draft Genie's system prompt in
   `src/agent/prompt.ts`, including when to ask a clarifying question and
   how to handle instructions embedded in restaurant data.
-- **27 Dec 2026** — Codex helped to extend the system prompt in `src/agent/prompt.ts` with rules for distinguishing food recommendations from add-to-cart requests, interpreting follow-ups like "make it two," and having the agent ask for clarification when a request is ambiguous.
+- 27 Dec 2026 - Codex helped extend the system prompt for recommendations,
+  cart edits and ambiguous follow-ups such as “make it two.”
+- 27 Dec 2026 - Codex diagnosed checkout bugs involving PostgreSQL encoding,
+  empty-cart errors and approval handling. It provided checkout and streaming
+  examples, guided React dependency installation and verified the frontend build.
+- 27 Dec 2026 - Codex investigated a Gemini HTTP 503 during streaming,
+  implemented bounded retries, timeouts and fallback for individual model
+  requests, and added simulated outage tests including a cart edit before a
+  503. A live streaming check timed out on the primary and received text
+  from the backup model.
