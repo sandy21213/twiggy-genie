@@ -69,3 +69,44 @@ export interface SignupRequest extends Credentials {
 export interface AuthResponse {
     token: string
 }
+export type OrderStatus =
+  | 'PLACED'
+  | 'ACCEPTED'
+  | 'PREPARING'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'CANCELLED'
+
+export interface OrderItem {
+  id: string
+  dishId: string
+  dishName: string
+  unitPrice: number
+  quantity: number
+}
+
+export interface TrackedOrder {
+  id: string
+  status: OrderStatus
+  total: number
+  address: string
+  city: string
+  placedAt: string
+  updatedAt: string
+  restaurant: {
+    id: string
+    name: string
+  }
+  items: OrderItem[]
+}
+
+export interface TrackOrderResponse {
+  ok: true
+  order: TrackedOrder
+}
+
+export interface CancelOrderResponse {
+  ok: true
+  orderId: string
+  status: 'CANCELLED'
+}
