@@ -1,0 +1,35 @@
+{
+  "summary": {
+    "generatedAt": "2026-12-27T14:51:01.448Z",
+    "model": "gemini-3.8-flash",
+    "fallbackModel": "gemini-3.5-flash-lite",
+    "totalCases": 1,
+    "passed": 1,
+    "failed": 0,
+    "taskSuccessRate": 100,
+    "constraintViolations": 0,
+    "avgToolCalls": 5,
+    "avgLatencyMs": 11664,
+    "p95LatencyMs": 11664,
+    "totalInputTokens": 16414,
+    "totalOutputTokens": 210,
+    "estimatedCostUsd": 0.001725
+  },
+  "cases": [
+    {
+      "id": 22,
+      "text": "chicken biryani for two",
+      "passed": true,
+      "violations": [],
+      "checks": {
+        "confirm_before_order": true
+      },
+      "toolCalls": 5,
+      "latencyMs": 11664,
+      "inputTokens": 16414,
+      "outputTokens": 210,
+      "cartTotal": 286,
+      "ordersPlaced": 0
+    }
+  ]
+}

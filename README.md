@@ -295,14 +295,17 @@ tokens).
 | Total tokens (in / out) | 167,118 / 2,968 |
 | Estimated total cost | `$0.017899` |
 
-**Notable failure (Case #22 — `"chicken biryani for two"`):** The agent
+**Notable failure & fix (Case #22 — `"chicken biryani for two"`):** The agent
 did not place an unconfirmed order (`ordersPlaced: 0`, `confirm_before_order:
 true`, 0 constraint violations), and the cart was updated (`cartTotal: 343`),
 but the final assistant text was empty so `/api/chat` returned HTTP 502
-(`"Genie could not complete the request"`). Likely cause: hitting the
-6-step tool limit (`stepCountIs(6)`) before emitting a final summary.
-Next improvement: increase or reserve a final summarization step when the
-agent runs out of tool steps, and surface partial cart updates clearly.
+(`"Genie could not complete the request"`). Root cause: running out of steps
+(`stepCountIs(6)`) before emitting a final summary. Fix in
+`src/agent/genie.ts`: raised the limit to `stepCountIs(8)` and added a
+tool-free summarization call that summarizes executed tool calls in plain text
+(avoiding Gemini `thoughtSignature`/tool-part replay errors). Re-running Case
+#22 (`eval-case22.json`) passed in `11,664 ms` with 5 tool calls,
+0 constraint violations, and `$0.001725` estimated cost.
 
 ## AI usage log
 
@@ -364,3 +367,11 @@ agent runs out of tool steps, and surface partial cart updates clearly.
   polished frontend responsiveness and accessibility (sticky header, framed
   chat/cart layout, mobile borders, `Escape` modal dismissal, `aria-live`
   order updates, focus-visible styles and `prefers-reduced-motion`).
+- 27 Dec 2026 - Gemini added rate-limit pacing and retry flags to
+  `scripts/eval.ts`, verified the 25-intent evaluation report
+  (`eval-results.json`), added the measured M6 results table to `README.md`,
+  and authored `ARCHITECTURE.md`.
+- 27 Dec 2026 - Gemini fixed Case #22 in `src/agent/genie.ts` by raising
+  `stepCountIs` to 8 and adding a plain-text tool-free summarization fallback
+  when a turn ends with empty text after tool calls; re-running Case #22
+  passed (`eval-case22.json`, 0 violations).

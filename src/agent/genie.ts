@@ -39,7 +39,7 @@ export async function runGenie(
 
       tools: allowedTools,
 
-      stopWhen: stepCountIs(6)
+      stopWhen: stepCountIs(8)
     })
 
     const toolCalls = result.steps.flatMap(step =>
@@ -49,14 +49,46 @@ export async function runGenie(
       }))
     )
 
+    let message = result.text
+    let inputTokens = result.totalUsage.inputTokens ?? 0
+    let outputTokens = result.totalUsage.outputTokens ?? 0
+    let totalTokens = result.totalUsage.totalTokens ?? 0
+
+    // Reserve a tool-free summarization call if the agent ran out of steps
+    // right after executing tools (e.g. Case #22 in eval-results.json).
+    if (!message.trim() && toolCalls.length > 0) {
+      const toolSummary = toolCalls
+        .map(call => `- ${call.tool}(${JSON.stringify(call.input)})`)
+        .join('\n')
+
+      const summary = await generateText({
+        model,
+        maxRetries: 0,
+        system: buildGenieSystemPrompt(user),
+        prompt: [
+          ...messages,
+          {
+            role: 'user',
+            content:
+              `Tools already executed for this turn:\n${toolSummary}\n\n` +
+              'Summarize what was done clearly and concisely, and remind the user to review their cart before ordering. Do not claim an order was placed.'
+          }
+        ]
+      })
+      message = summary.text
+      inputTokens += summary.totalUsage.inputTokens ?? 0
+      outputTokens += summary.totalUsage.outputTokens ?? 0
+      totalTokens += summary.totalUsage.totalTokens ?? 0
+    }
+
     return {
-      message: result.text,
+      message,
       toolCalls,
 
       usage: {
-        inputTokens: result.totalUsage.inputTokens,
-        outputTokens: result.totalUsage.outputTokens,
-        totalTokens: result.totalUsage.totalTokens
+        inputTokens,
+        outputTokens,
+        totalTokens
       }
     }
   } finally {
@@ -99,7 +131,7 @@ export async function streamGenie(
 
       tools: allowedTools,
 
-      stopWhen: stepCountIs(6),
+      stopWhen: stepCountIs(8),
 
       abortSignal: signal
     })
