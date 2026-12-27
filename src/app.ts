@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { authenticate, credentials, deliveryProfile, encode, issue, profile, verify,revokeSession } from './auth.js'
 import { catalogue, filters } from './catalogue.js'
 import { addItemSchema,addToCart, updateQuantity, updateQuantitySchema, viewCart,removeCartItem,clearCart } from './cart.js'
-import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,trackOrder,cancelOrder } from './orders.js'
+import { previewOrder,placeOrder,placeOrderSchema,approveHighValueOrder,listOrders,trackOrder,cancelOrder } from './orders.js'
 import { registerMcpRoutes } from './mcp/transport.js'
 import { runGenie, streamGenie } from './agent/genie.js'
 import { getConversation,getHistory,saveMessage } from './agent/memory.js'
@@ -461,6 +461,14 @@ export function createApp(db: PrismaClient) {
       res.status(200).json(result)
     }
   )
+  app.get('/api/orders', async (_req, res) => {
+    const result = await listOrders(
+      db,
+      res.locals.user
+    )
+
+    res.json(result)
+  })
   app.get('/api/orders/:orderId', async (req, res) => {
     const result = await trackOrder(
       db,

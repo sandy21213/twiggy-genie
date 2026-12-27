@@ -155,6 +155,33 @@ export async function previewOrder(
 
     })
 }
+export async function listOrders(
+    db:PrismaClient,
+    user:User
+){
+    const orders = await db.order.findMany({
+        where:{
+            userId:user.id
+        },
+        orderBy:{
+            placedAt:'desc'
+        },
+        take:25,
+        include:{
+            items:true,
+            restaurant:{
+                select:{
+                    id:true,
+                    name:true
+                }
+            }
+        }
+    })
+    return {
+        ok:true,
+        orders
+    }as const
+}
 export async function trackOrder(
     db:PrismaClient,
     user:User,
