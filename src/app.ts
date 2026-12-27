@@ -10,6 +10,7 @@ import { runGenie, streamGenie } from './agent/genie.js'
 import { getConversation,getHistory,saveMessage } from './agent/memory.js'
 import { checkoutActions,startCheckout,confirmCheckout,declineCheckout,CheckoutError } from './agent/checkout.js'
 import { beginStream,sendEvent } from './agent/stream.js'
+import { ModelBusyError } from './agent/model.js'
 
 
 const chatSchema = z.object({
@@ -257,10 +258,12 @@ export function createApp(db: PrismaClient) {
           toolCalls: result.toolCalls
         })
       } catch (error) {
-        console.error('Genie stream failed', error)
-      
+        if (controller.signal.aborted) return
+        const busy = error instanceof ModelBusyError
+        if (!busy) console.error('Genie stream failed', error instanceof Error ? error.name : 'Unknown')
         sendEvent(res, 'error', {
-          message: 'Genie could not complete this request.'
+          code: busy ? 'MODEL_BUSY' : 'STREAM_FAILED',
+          message: busy ? error.message : 'Genie could not complete this request. Check your cart before retrying.'
         })
       } finally {
         res.end()
@@ -269,10 +272,15 @@ export function createApp(db: PrismaClient) {
       return
     }
   
-    const result = await runGenie(
-      authorization,
-      history
-    )
+    let result
+    try {
+      result = await runGenie(authorization, history)
+    } catch (error) {
+      if (!(error instanceof ModelBusyError)) throw error
+      return res.status(503).json({
+        code: 'MODEL_BUSY', error: error.message, conversationId: conversation.id
+      })
+    }
   
     if (!result.message.trim()) {
       return res.status(502).json({

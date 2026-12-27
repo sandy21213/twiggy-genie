@@ -1,5 +1,5 @@
 import { generateText, stepCountIs,type ModelMessage,streamText } from 'ai'
-import { google } from '@ai-sdk/google'
+import { genieModel } from './model.js'
 import { createTwiggyClient } from './client.js'
 import { GENIE_SYSTEM_PROMPT } from './prompt.js'
 
@@ -11,11 +11,7 @@ export async function runGenie(
   authorization: string,
   messages: ModelMessage[]
 ) {
-  const modelId = process.env.GEMINI_MODEL
-
-  if (!modelId) {
-    throw new Error('GEMINI_MODEL is missing')
-  }
+  const model = genieModel()
 
   const client = await createTwiggyClient(
     authorization
@@ -24,7 +20,7 @@ export async function runGenie(
   try {
     const tools = await client.tools()
 
-    const allowedTools = {//for instance giving only 4 tools here//added 2 more now
+    const allowedTools = {
       search_restaurants: tools.search_restaurants,
       get_menu: tools.get_menu,
       view_cart: tools.view_cart,
@@ -33,7 +29,7 @@ export async function runGenie(
     }
 
     const result = await generateText({
-      model: google(modelId),
+      model,
 
       system: GENIE_SYSTEM_PROMPT,
 
@@ -71,11 +67,7 @@ export async function streamGenie(
   emit: EmitEvent,
   signal?: AbortSignal
 ) {
-  const modelId = process.env.GEMINI_MODEL
-
-  if (!modelId) {
-    throw new Error('GEMINI_MODEL is missing')
-  }
+  const model = genieModel()
 
   const client = await createTwiggyClient(
     authorization
@@ -93,7 +85,9 @@ export async function streamGenie(
     }
 
     const result = streamText({
-      model: google(modelId),
+      model,
+      // The route handles errors without logging prompts or provider headers.
+      onError: () => {},
 
       system: GENIE_SYSTEM_PROMPT,
 
