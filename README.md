@@ -306,3 +306,8 @@ and cost still need separate evaluation.
   the authenticated user's current profile into Genie's system prompt, removed
   duplicate rules from `src/agent/prompt.ts`, and made the chat starter
   suggestion in `web/src/components/ChatPanel.tsx` follow the active diet.
+- 27 Dec 2026 - Gemini implemented order history and cancellation: added
+  `listOrders` and `GET /api/orders` scoped to the authenticated user, added
+  `OrderHistoryPanel.tsx` with status badges, live tracking links and cancel
+  actions for `PLACED`/`ACCEPTED` orders, and wired the Orders button in
+  `web/src/App.tsx`.

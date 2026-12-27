@@ -110,3 +110,8 @@ export interface CancelOrderResponse {
   orderId: string
   status: 'CANCELLED'
 }
+
+export interface ListOrdersResponse {
+  ok: true
+  orders: TrackedOrder[]
+}

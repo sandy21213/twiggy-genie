@@ -1,5 +1,5 @@
 import { useState ,useEffect,useCallback} from 'react'
-import {ShoppingBag,MapPin,LogOut,LoaderCircle,Settings} from 'lucide-react'
+import {ShoppingBag,MapPin,LogOut,LoaderCircle,Settings,ReceiptText} from 'lucide-react'
 import { api,ApiError } from './lib/api'
 import type {Profile,Cart} from './types'
 import ChatPanel from './components/ChatPanel'
@@ -8,6 +8,7 @@ import {loadAccount,getToken,saveToken,clearToken,logout} from './lib/auth'
 import AuthPanel from './components/AuthPanel'
 import ProfilePanel from './components/ProfilePanel.tsx'
 import OrderTracker from './components/OrderTracker'
+import OrderHistoryPanel from './components/OrderHistoryPanel'
 
 
 export default function App() {
@@ -32,12 +33,15 @@ export default function App() {
     useState(false)
   const [activeOrderId, setActiveOrderId] =
     useState<string | null>(null)
+  const [showOrders, setShowOrders] =
+    useState(false)
 
   const handleSessionExpired = useCallback(() => {
       clearToken()
       setProfile(null)
       setCart(null)
       setShowProfile(false)
+      setShowOrders(false)
       setActiveOrderId(null)
       setChatBusy(false)
       setError('Your session expired. Please sign in again.')
@@ -157,6 +161,7 @@ export default function App() {
       setProfile(null)
       setCart(null)
       setShowProfile(false)
+      setShowOrders(false)
       setChatBusy(false)
       setActiveOrderId(null)
   
@@ -169,6 +174,7 @@ export default function App() {
         setProfile(null)
         setCart(null)
         setShowProfile(false)
+        setShowOrders(false)
         setActiveOrderId(null)
         setChatBusy(false)
       } else {
@@ -221,6 +227,20 @@ export default function App() {
               {profile.city}
             </div>
                 
+            <button
+              type="button"
+              disabled={chatBusy || loading}
+              onClick={() => setShowOrders(true)}
+              aria-label="View orders"
+              className="flex items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-stone-50"
+            >
+              <ReceiptText size={17} />
+
+              <span className="hidden sm:inline">
+                Orders
+              </span>
+            </button>
+
             <button
               type="button"
               disabled={chatBusy || loading}
@@ -339,6 +359,13 @@ export default function App() {
           profile={profile}
           onClose={() => setShowProfile(false)}
           onSaved={handleAuthenticated}
+        />
+      )}
+      {showOrders && profile && (
+        <OrderHistoryPanel
+          onClose={() => setShowOrders(false)}
+          onTrack={setActiveOrderId}
+          onUnauthorized={handleSessionExpired}
         />
       )}
     </main>
