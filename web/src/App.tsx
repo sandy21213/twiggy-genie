@@ -209,7 +209,7 @@ export default function App() {
 
   return (
     <main className="min-h-screen bg-canvas">
-      <header className="flex items-center justify-between border-b border-border bg-white px-6 py-5">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-white/95 px-4 py-4 backdrop-blur sm:px-6 sm:py-5">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-brand p-3 text-white">
             <ShoppingBag size={23} />
@@ -287,7 +287,7 @@ export default function App() {
             )}
           </div>
       ) : (
-        <section className="mx-auto max-w-5xl p-8">
+        <section className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
           {activeOrderId && (
             <OrderTracker
               orderId={activeOrderId}
@@ -295,6 +295,7 @@ export default function App() {
               onUnauthorized={handleSessionExpired}
             />
           )}
+          <div className="overflow-hidden rounded-3xl border border-border bg-canvas shadow-sm">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
           <ChatPanel
             diet={profile.diet}
@@ -320,6 +321,7 @@ export default function App() {
               </p>
             )}
 
+          </div>
           </div>
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             <div className="rounded-2xl border border-border bg-white p-6">

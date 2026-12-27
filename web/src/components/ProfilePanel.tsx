@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SubmitEvent } from 'react'
 
 import { X } from 'lucide-react'
@@ -37,6 +37,17 @@ export default function ProfilePanel({
 
   const [error, setError] =
     useState('')
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !loading) {
+        onClose()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [loading, onClose])
 
   async function handleSubmit(
     event: SubmitEvent<HTMLFormElement>

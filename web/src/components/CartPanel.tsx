@@ -106,7 +106,7 @@ export default function CartPanel({
         }
     }
   return (
-    <aside className="border-l border-border bg-white p-6">
+    <aside className="border-t border-border bg-white p-5 sm:p-6 lg:border-t-0 lg:border-l">
 
       <div className="flex items-center gap-3">
 

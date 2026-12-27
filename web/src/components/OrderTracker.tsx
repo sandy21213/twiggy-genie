@@ -132,7 +132,8 @@ export default function OrderTracker({
   return (
     <section
       aria-label="Live order tracking"
-      className="mb-6 rounded-2xl border border-border bg-white p-6 shadow-sm"
+      aria-live="polite"
+      className="mb-6 rounded-2xl border border-border bg-white p-5 shadow-sm sm:p-6"
     >
       <div className="flex items-start justify-between gap-4">
         <div>
