@@ -14,8 +14,8 @@ across six cities, then build a cart within their diet, allergy and budget limit
 | Genie | `POST /api/chat` uses Gemini, five MCP tools and the last 20 messages from the user's conversation. |
 | Chat checkout | Preview, decline and explicit approval with a fresh challenge for high-value orders |
 | Streaming | Server-sent text and tool events with Gemini fallback for quota limits, temporary errors and opening timeouts |
-| Frontend | React demo with streaming chat, tool activity, a cart summary and checkout approval buttons |
-| Remaining work | Direct cart controls, agent evaluations and deployment. |
+| Frontend | React demo with streaming chat, tool activity, quantity controls, item removal, clear cart and checkout approval buttons |
+| Remaining work | Account and profile screens, session restoration, live order tracking in the browser, agent evaluations and deployment |
 
 ## Run locally
 
@@ -164,9 +164,19 @@ Vite proxies `/api` to `http://127.0.0.1:3000` during development. Keep Gemini
 credentials on the backend.
 
 Select **Show my cart** to see tool activity and a streamed reply. Ask Genie
-to add one Rava Upma (D0009) and check that the sidebar updates. Type
-`checkout` to review the items and total. Choose **No, cancel** to keep the
-cart or **Yes, confirm** to place the demo order. Checkout replies use JSON.
+to add one Rava Upma (D0009), then try the following steps.
+
+1. Click **+** to increase the quantity to two. The cart should show ₹456
+   with ₹44 remaining. A third serving exceeds the demo budget. The sidebar
+   should display the server's error and keep the quantity at two.
+2. Click **−** to return to one serving. Type `checkout` to review the order.
+   The sidebar disables edits while Genie is responding or waiting for approval.
+3. Choose **No, cancel** to keep the cart or **Yes, confirm** to place the
+   demo order. Checkout replies use JSON. After cancelling, try **Remove**
+   to delete one dish or **Clear cart** to remove everything.
+
+After an edit, React fetches `GET /api/cart` and ignores responses with an
+older cart version. The server calculates the total and remaining budget.
 Reloading returns to the welcome screen. Build the frontend with
 `npm --prefix web run build`.
 
@@ -287,3 +297,7 @@ and cost still need separate evaluation.
   quota, added immediate fallback on HTTP 429 and disabled duplicate SDK
   retries. It added tests for exhausted quotas and a cart edit before a
   rate limit, and verified a live switch from HTTP 429 to a streamed reply.
+- 27 Dec 2026 - Codex provided TypeScript and React examples for quantity
+  changes, removal, clearing the cart, handling budget errors and disabling
+  edits during checkout. It reviewed commit `c895371` and ran the frontend
+  build and lint checks. Both passed.
