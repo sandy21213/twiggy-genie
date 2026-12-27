@@ -1,16 +1,9 @@
 import { useState } from 'react'
-import {
-  ShoppingBag,
-  MapPin,
-  ArrowRight
-} from 'lucide-react'
-
+import {ShoppingBag,MapPin,ArrowRight} from 'lucide-react'
 import { api } from './lib/api'
-
-import type {
-  Profile,
-  Cart
-} from './types'
+import type {Profile,Cart} from './types'
+import ChatPanel from './components/ChatPanel'
+import CartPanel from './components/CartPanel'
 
 export default function App() {
   const [profile, setProfile] =
@@ -67,6 +60,15 @@ export default function App() {
       setLoading(false)
     }
   }
+  async function refreshCart() {
+  try {
+    const updatedCart = await api<Cart>('/cart')
+
+    setCart(updatedCart)
+  } catch {
+    setError('Could not refresh your cart')
+  }
+}
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -118,10 +120,26 @@ export default function App() {
         </section>
       ) : (
         <section className="mx-auto max-w-5xl p-8">
-          <h2 className="text-3xl font-bold">
-            Welcome to Genie
-          </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
 
+            <ChatPanel
+              onCartChange={() => {
+                void refreshCart()
+              }}
+            />
+
+            <CartPanel cart={cart} />
+
+            {error && (
+              <p
+                role="alert"
+                className="px-5 py-2 text-red-600"
+              >
+                {error}
+              </p>
+            )}
+
+          </div>
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             <div className="rounded-2xl border border-border bg-white p-6">
               <p className="text-muted">
