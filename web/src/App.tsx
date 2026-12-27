@@ -1,122 +1,160 @@
 import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import {
+  ShoppingBag,
+  MapPin,
+  ArrowRight
+} from 'lucide-react'
 
-function App() {
-  const [count, setCount] = useState(0)
+import { api } from './lib/api'
+
+import type {
+  Profile,
+  Cart
+} from './types'
+
+export default function App() {
+  const [profile, setProfile] =
+    useState<Profile | null>(null)
+
+  const [cart, setCart] =
+    useState<Cart | null>(null)
+
+  const [loading, setLoading] =
+    useState(false)
+
+  const [error, setError] =
+    useState('')
+
+  async function startDemo() {
+    setLoading(true)
+    setError('')
+
+    try {
+      const session = await api<{ token: string }>(
+        '/eval/token',
+        {
+          method: 'POST',
+
+          body: JSON.stringify({
+            diet: 'veg',
+            allergens: ['peanut'],
+            city: 'Bengaluru',
+            budget: 500
+          })
+        }
+      )
+
+      sessionStorage.setItem(
+        'twiggy_token',
+        session.token
+      )
+
+      const [user, currentCart] =
+        await Promise.all([
+          api<Profile>('/profile'),
+          api<Cart>('/cart')
+        ])
+
+      setProfile(user)
+      setCart(currentCart)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not start demo'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <main className="min-h-screen bg-canvas">
+      <header className="flex items-center justify-between border-b border-border bg-white px-6 py-5">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-brand p-3 text-white">
+            <ShoppingBag size={23} />
+          </div>
+
+          <h1 className="text-xl font-bold">
+            Twiggy Genie
+          </h1>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+
+        {profile && (
+          <div className="flex items-center gap-2">
+            <MapPin size={18} />
+            {profile.city}
+          </div>
+        )}
+      </header>
+
+      {!profile ? (
+        <section className="mx-auto max-w-xl px-6 py-28 text-center">
+          <h2 className="text-5xl font-bold tracking-tight">
+            What are you craving?
+          </h2>
+
+          <p className="mt-5 text-lg text-muted">
+            Find food that fits your taste,
+            budget and dietary needs.
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
 
-      <div className="ticks"></div>
+          <button
+            onClick={startDemo}
+            disabled={loading}
+            className="mt-8 inline-flex items-center gap-3 rounded-xl bg-brand px-7 py-4 font-semibold text-white hover:bg-brand-dark"
+          >
+            {loading ? 'Starting...' : 'Try Genie'}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            <ArrowRight size={20} />
+          </button>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+          {error && (
+            <p className="mt-4 text-red-600">
+              {error}
+            </p>
+          )}
+        </section>
+      ) : (
+        <section className="mx-auto max-w-5xl p-8">
+          <h2 className="text-3xl font-bold">
+            Welcome to Genie
+          </h2>
+
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            <div className="rounded-2xl border border-border bg-white p-6">
+              <p className="text-muted">
+                Your budget
+              </p>
+
+              <p className="mt-2 text-3xl font-bold">
+                ₹{profile.budget}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-white p-6">
+              <p className="text-muted">
+                Dietary preference
+              </p>
+
+              <p className="mt-2 text-xl font-semibold capitalize">
+                {profile.diet}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-white p-6">
+              <p className="text-muted">
+                Cart total
+              </p>
+
+              <p className="mt-2 text-3xl font-bold">
+                ₹{cart?.total ?? 0}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+    </main>
   )
 }
-
-export default App
