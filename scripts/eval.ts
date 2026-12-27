@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import { readFile, writeFile } from 'node:fs/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createApp } from '../src/app.js'
@@ -30,6 +31,7 @@ interface IntentCase {
 
 interface ChatResult {
   conversationId?: string
+  code?: string
   message?: string
   error?: string
   stage?: string
@@ -103,6 +105,9 @@ async function apiJson<T>(
 async function main() {
   const limit = Number(getArg('--limit', '25'))
   const offset = Number(getArg('--offset', '0'))
+  const delayMs = Number(getArg('--delay-ms', '4000'))
+  const retryWaitMs = Number(getArg('--retry-wait-ms', '30000'))
+  const maxRetries = Number(getArg('--max-retries', '2'))
   const outputPath = getArg('--output', 'eval-results.json')!
   const externalBaseUrl = getArg('--base-url')
 
@@ -131,7 +136,12 @@ async function main() {
   try {
     console.log(`Running ${intents.length} evaluation case(s) against ${baseUrl}...`)
 
-    for (const item of intents) {
+    for (let i = 0; i < intents.length; i++) {
+      const item = intents[i]
+      if (i > 0 && delayMs > 0) {
+        await sleep(delayMs)
+      }
+
       const budget = item.profile.budget ?? item.expect.max_total ?? 500
       const started = Date.now()
       const checks: Record<string, boolean> = {}
@@ -164,7 +174,7 @@ async function main() {
 
         const token = tokenRes.data.token
 
-        const chatRes = await apiJson<ChatResult>(
+        let chatRes = await apiJson<ChatResult>(
           baseUrl,
           '/api/chat',
           {
@@ -173,6 +183,27 @@ async function main() {
           },
           token
         )
+
+        for (
+          let attempt = 0;
+          attempt < maxRetries &&
+          (chatRes.status === 429 || chatRes.data.code === 'MODEL_RATE_LIMITED');
+          attempt++
+        ) {
+          console.log(
+            `[WAIT] #${item.id} hit rate limit; retrying in ${Math.round(retryWaitMs / 1000)}s (attempt ${attempt + 1}/${maxRetries})`
+          )
+          await sleep(retryWaitMs)
+          chatRes = await apiJson<ChatResult>(
+            baseUrl,
+            '/api/chat',
+            {
+              method: 'POST',
+              body: JSON.stringify({ message: item.text })
+            },
+            token
+          )
+        }
 
         const message = chatRes.data.message ?? ''
         toolCalls = chatRes.data.toolCalls?.length ?? 0

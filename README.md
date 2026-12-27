@@ -274,12 +274,35 @@ Optional flags:
 ```powershell
 npm run eval -- --limit 40 --output eval-results.json
 npm run eval -- --base-url http://127.0.0.1:3000
+npm run eval -- --delay-ms 6000 --retry-wait-ms 30000 --max-retries 2
 ```
 
 Set `EVAL_INPUT_COST_PER_M` and `EVAL_OUTPUT_COST_PER_M` in `.env` to match
 your active Gemini model's pricing (defaults to `$0.10` / `$0.40` per 1M
-tokens). Record the actual measured numbers here after running against a
-live Gemini key.
+tokens).
+
+#### Measured results (`eval-results.json`, 27 Dec 2026)
+
+| Metric | Value |
+| --- | --- |
+| Model / Fallback | `gemini-3.8-flash` / `gemini-3.5-flash-lite` |
+| Intents executed | 25 / 40 (`data/intents.json`) |
+| Task success rate | **96%** (24 / 25) |
+| Constraint violations | **0** |
+| Average tool calls | 2.76 |
+| Average latency | 11,434 ms |
+| p95 latency | 42,356 ms |
+| Total tokens (in / out) | 167,118 / 2,968 |
+| Estimated total cost | `$0.017899` |
+
+**Notable failure (Case #22 — `"chicken biryani for two"`):** The agent
+did not place an unconfirmed order (`ordersPlaced: 0`, `confirm_before_order:
+true`, 0 constraint violations), and the cart was updated (`cartTotal: 343`),
+but the final assistant text was empty so `/api/chat` returned HTTP 502
+(`"Genie could not complete the request"`). Likely cause: hitting the
+6-step tool limit (`stepCountIs(6)`) before emitting a final summary.
+Next improvement: increase or reserve a final summarization step when the
+agent runs out of tool steps, and surface partial cart updates clearly.
 
 ## AI usage log
 
