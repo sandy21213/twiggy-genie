@@ -1,9 +1,14 @@
-import { useState } from 'react'
-import {ShoppingBag,MapPin,ArrowRight} from 'lucide-react'
-import { api } from './lib/api'
+import { useState ,useEffect} from 'react'
+import {ShoppingBag,MapPin,LogOut,LoaderCircle,Settings} from 'lucide-react'
+import { api,ApiError } from './lib/api'
 import type {Profile,Cart} from './types'
 import ChatPanel from './components/ChatPanel'
 import CartPanel from './components/CartPanel'
+import {loadAccount,getToken,saveToken,clearToken,logout} from './lib/auth'
+import AuthPanel from './components/AuthPanel'
+import ProfilePanel from './components/ProfilePanel.tsx'
+
+
 
 export default function App() {
   const [profile, setProfile] =
@@ -20,16 +25,96 @@ export default function App() {
 
   const [chatBusy, setChatBusy] =
     useState(false)
+  const [restoring, setRestoring] =
+    useState(true)
+  
+  const [showProfile, setShowProfile] =
+    useState(false)
+
+  async function handleAuthenticated() {
+    const account = await loadAccount()
+    
+    setProfile(account.profile)
+    setCart(account.cart)
+    setError('')
+  }
+  async function refreshCart() {
+    try {
+      const updated = await api<Cart>('/cart')
+      setCart(updated)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken()
+        setProfile(null)
+        setCart(null)
+        setShowProfile(false)
+        setChatBusy(false)
+        setError('Your session expired. Please sign in again.')
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not refresh cart'
+        )
+      }
+    }
+  }
+  useEffect(() => {
+    let active = true
+  
+    async function restoreSession() {
+      try {
+        if (!getToken()) {
+          return
+        }
+  
+        const account = await loadAccount()
+  
+        if (!active) return
+  
+        setProfile(account.profile)
+        setCart(account.cart)
+  
+      } catch (err) {
+        if (!active) return
+  
+        if (
+          err instanceof ApiError &&
+          err.status === 401
+        ) {
+          clearToken()
+  
+          setError(
+            'Your session expired. Please sign in again.'
+          )
+        } else {
+          setError(
+            'Could not restore your session. Refresh to retry.'
+          )
+        }
+      } finally {
+        if (active) {
+          setRestoring(false)
+        }
+      }
+    }
+  
+    void restoreSession()
+  
+    return () => {
+      active = false
+    }
+  }, []) 
   async function startDemo() {
     setLoading(true)
     setError('')
-
+  
     try {
       const session = await api<{ token: string }>(
         '/eval/token',
         {
           method: 'POST',
-
+  
           body: JSON.stringify({
             diet: 'veg',
             allergens: ['peanut'],
@@ -38,20 +123,11 @@ export default function App() {
           })
         }
       )
-
-      sessionStorage.setItem(
-        'twiggy_token',
-        session.token
-      )
-
-      const [user, currentCart] =
-        await Promise.all([
-          api<Profile>('/profile'),
-          api<Cart>('/cart')
-        ])
-
-      setProfile(user)
-      setCart(currentCart)
+  
+      saveToken(session.token)
+  
+      await handleAuthenticated()
+  
     } catch (err) {
       setError(
         err instanceof Error
@@ -62,22 +138,57 @@ export default function App() {
       setLoading(false)
     }
   }
-  async function refreshCart() {
+  async function handleLogout() {
+    if (loading || chatBusy) return
+  
+    setLoading(true)
+    setError('')
+  
     try {
-      const updatedCart =
-        await api<Cart>('/cart')
+      await logout()
   
-      setCart(previous =>
-        !previous ||
-        updatedCart.version >= previous.version
-          ? updatedCart
-          : previous
-      )
+      setProfile(null)
+      setCart(null)
+      setShowProfile(false)
+      setChatBusy(false)
   
-      setError('')
-    } catch {
-      setError('Could not refresh your cart')
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 401
+      ) {
+        clearToken()
+        setProfile(null)
+        setCart(null)
+        setShowProfile(false)
+      } else {
+        setError(
+          'Could not sign out. Please try again.'
+        )
+      }
+    } finally {
+      setLoading(false)
     }
+  }
+  if (restoring) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas">
+  
+        <div className="text-center">
+  
+          <LoaderCircle
+            size={36}
+            className="mx-auto animate-spin text-brand"
+          />
+  
+          <p className="mt-4 text-muted">
+            Getting Genie ready...
+          </p>
+  
+        </div>
+  
+      </main>
+    )
   }
 
   return (
@@ -92,42 +203,59 @@ export default function App() {
             Twiggy Genie
           </h1>
         </div>
-
         {profile && (
-          <div className="flex items-center gap-2">
-            <MapPin size={18} />
-            {profile.city}
+          <div className="flex items-center gap-3">
+          
+            <div className="hidden items-center gap-2 sm:flex">
+              <MapPin size={17} />
+              {profile.city}
+            </div>
+                
+            <button
+              type="button"
+              disabled={chatBusy || loading}
+              onClick={() => setShowProfile(true)}
+              aria-label="Edit preferences"
+              className="rounded-xl border border-border p-3 hover:bg-stone-50"
+            >
+              <Settings size={19} />
+            </button>
+                
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              disabled={loading || chatBusy}
+              aria-label="Sign out"
+              className="flex items-center gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-stone-50"
+            >
+              <LogOut size={17} />
+                
+              <span className="hidden sm:inline">
+                Sign out
+              </span>
+            </button>
+                
           </div>
         )}
       </header>
 
       {!profile ? (
-        <section className="mx-auto max-w-xl px-6 py-28 text-center">
-          <h2 className="text-5xl font-bold tracking-tight">
-            What are you craving?
-          </h2>
-
-          <p className="mt-5 text-lg text-muted">
-            Find food that fits your taste,
-            budget and dietary needs.
-          </p>
-
-          <button
-            onClick={startDemo}
-            disabled={loading}
-            className="mt-8 inline-flex items-center gap-3 rounded-xl bg-brand px-7 py-4 font-semibold text-white hover:bg-brand-dark"
-          >
-            {loading ? 'Starting...' : 'Try Genie'}
-
-            <ArrowRight size={20} />
-          </button>
-
-          {error && (
-            <p className="mt-4 text-red-600">
-              {error}
-            </p>
-          )}
-        </section>
+          <div>
+            <AuthPanel
+              onSuccess={handleAuthenticated}
+              onDemo={startDemo}
+              busy={loading}
+            />
+          
+            {error && (
+              <p
+                role="alert"
+                className="mx-auto max-w-md px-5 text-center text-sm text-red-600"
+              >
+                {error}
+              </p>
+            )}
+          </div>
       ) : (
         <section className="mx-auto max-w-5xl p-8">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -137,7 +265,7 @@ export default function App() {
             }}
             onBusyChange={setChatBusy}
           />
-          
+
           <CartPanel
             cart={cart}
             onCartChange={refreshCart}
@@ -186,6 +314,13 @@ export default function App() {
             </div>
           </div>
         </section>
+      )}
+      {showProfile && profile && (
+        <ProfilePanel
+          profile={profile}
+          onClose={() => setShowProfile(false)}
+          onSaved={handleAuthenticated}
+        />
       )}
     </main>
   )
