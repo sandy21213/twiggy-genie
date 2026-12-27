@@ -1,7 +1,7 @@
 import { generateText, stepCountIs,type ModelMessage,streamText } from 'ai'
 import { genieModel } from './model.js'
 import { createTwiggyClient } from './client.js'
-import { GENIE_SYSTEM_PROMPT } from './prompt.js'
+import { buildGenieSystemPrompt, type GenieProfile } from './prompt.js'
 
 type EmitEvent = (
   event: string,
@@ -9,7 +9,8 @@ type EmitEvent = (
 ) => void
 export async function runGenie(
   authorization: string,
-  messages: ModelMessage[]
+  messages: ModelMessage[],
+  user?: GenieProfile
 ) {
   const model = genieModel()
 
@@ -32,7 +33,7 @@ export async function runGenie(
       model,
       maxRetries: 0, // model.ts owns the retry budget and fallback.
 
-      system: GENIE_SYSTEM_PROMPT,
+      system: buildGenieSystemPrompt(user),
 
       prompt: messages,
 
@@ -66,7 +67,8 @@ export async function streamGenie(
   authorization: string,
   messages: ModelMessage[],
   emit: EmitEvent,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  user?: GenieProfile
 ) {
   const model = genieModel()
 
@@ -91,7 +93,7 @@ export async function streamGenie(
       // The route handles errors without logging prompts or provider headers.
       onError: () => {},
 
-      system: GENIE_SYSTEM_PROMPT,
+      system: buildGenieSystemPrompt(user),
 
       messages,
 

@@ -234,7 +234,8 @@ export function createApp(db: PrismaClient) {
             sendEvent(res, event, data)
           },
         
-          controller.signal
+          controller.signal,
+          user
         )
       
         if (controller.signal.aborted) {
@@ -274,7 +275,7 @@ export function createApp(db: PrismaClient) {
   
     let result
     try {
-      result = await runGenie(authorization, history)
+      result = await runGenie(authorization, history, user)
     } catch (error) {
       if (!(error instanceof ModelBusyError)) throw error
       return res.status(error.rateLimited ? 429 : 503).json({

@@ -260,6 +260,7 @@ export default function App() {
         <section className="mx-auto max-w-5xl p-8">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
           <ChatPanel
+            diet={profile.diet}
             onCartChange={() => {
               void refreshCart()
             }}

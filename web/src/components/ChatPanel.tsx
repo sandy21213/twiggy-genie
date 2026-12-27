@@ -3,9 +3,10 @@ import type { FormEvent } from 'react'
 import {ArrowUp,Check,LoaderCircle,Sparkles} from 'lucide-react'  
 import ReactMarkdown from 'react-markdown'
 import {sendChatMessage} from '../lib/stream'
-import type {ChatMessage} from '../types'
+import type {ChatMessage, Diet} from '../types'
 
 interface ChatPanelProps {
+  diet: Diet
   onCartChange: () => void
   onBusyChange: (busy: boolean) => void
 }
@@ -15,7 +16,15 @@ interface ToolActivity {
     status: 'running' | 'finished' | 'failed'
 }
 
+const breakfastSuggestionByDiet: Record<Diet, string> = {
+  veg: 'Vegetarian breakfast',
+  jain: 'Jain breakfast',
+  eggetarian: 'Egg breakfast',
+  nonveg: 'Non-veg breakfast'
+}
+
 export default function ChatPanel({
+    diet,
     onCartChange,
     onBusyChange
   }: ChatPanelProps) {
@@ -210,7 +219,7 @@ export default function ChatPanel({
       
                     {[
                       'Spicy food under ₹300',
-                      'Vegetarian breakfast',
+                      breakfastSuggestionByDiet[diet],
                       'Food within 30 minutes',
                       'Show my cart'
                     ].map(suggestion => (

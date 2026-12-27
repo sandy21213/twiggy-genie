@@ -301,3 +301,8 @@ and cost still need separate evaluation.
   changes, removal, clearing the cart, handling budget errors and disabling
   edits during checkout. It reviewed commit `c895371` and ran the frontend
   build and lint checks. Both passed.
+- 27 Dec 2026 - Gemini helped diagnose and fix stale dietary recommendations
+  when switching preferences (for example from `veg` to `nonveg`). It injected
+  the authenticated user's current profile into Genie's system prompt, removed
+  duplicate rules from `src/agent/prompt.ts`, and made the chat starter
+  suggestion in `web/src/components/ChatPanel.tsx` follow the active diet.
