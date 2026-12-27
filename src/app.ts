@@ -14,7 +14,8 @@ import { checkoutActions,startCheckout,confirmCheckout,declineCheckout,CheckoutE
 
 const chatSchema = z.object({
   message: z.string().trim().min(1).max(2000),
-  conversationId: z.string().uuid().optional()
+  conversationId: z.string().uuid().optional(),
+  approvalChallengeId: z.string().uuid().optional()
 
 }).strict()
 const yesReplies = [
@@ -39,7 +40,8 @@ const checkoutTriggers = [
 ]
 const checkoutSchema = z.object({
   conversationId: z.string().uuid(),
-  action: z.enum(checkoutActions)
+  action: z.enum(checkoutActions),
+  approvalChallengeId: z.string().uuid().optional()
 }).strict()
 export function createApp(db: PrismaClient) {
   const app = express()
@@ -130,7 +132,8 @@ export function createApp(db: PrismaClient) {
       const result = await confirmCheckout(
         db,
         conversation,
-        authorization
+        authorization,
+        input.approvalChallengeId
       )
 
       await saveMessage(
@@ -175,7 +178,8 @@ export function createApp(db: PrismaClient) {
         },
         data: {
           pendingConfirmationId: null,
-          confirmationStage: 'NONE'
+          confirmationStage: 'NONE',
+          approvalChallengeId: null
         }
       })
     }
@@ -263,7 +267,8 @@ export function createApp(db: PrismaClient) {
           ? await confirmCheckout(
               db,
               conversation,
-              authorization
+              authorization,
+              input.approvalChallengeId
             )
           : await declineCheckout(
               db,
